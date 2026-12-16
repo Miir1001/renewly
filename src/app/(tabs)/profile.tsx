@@ -8,6 +8,8 @@ import { Badge, Card, Chip, Divider, Field, LargeTitle, Row, Screen, SectionHead
 import { requestNotificationPermission } from '../../lib/notifications';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
 import { CURRENCIES } from '../../lib/money';
+import { formatSyncTime } from '../../lib/dates';
+import { isSyncConfigured } from '../../sync/supabase';
 import { useStore } from '../../state/store';
 
 function confirm(title: string, message: string, onOk: () => void) {
@@ -23,7 +25,7 @@ function confirm(title: string, message: string, onOk: () => void) {
 
 export default function Profile() {
   const { c } = useTheme();
-  const { preferences, setPreferences, exportData, importData, reset, subscriptions } = useStore();
+  const { preferences, setPreferences, exportData, importData, reset, subscriptions, account, syncStatus, pendingChanges, syncNow, signOut, deleteAccount } = useStore();
   const [showCurrencies, setShowCurrencies] = useState(false);
   const [importText, setImportText] = useState('');
   const [showImport, setShowImport] = useState(false);
@@ -59,6 +61,58 @@ export default function Profile() {
         placeholder="What should we call you?"
         autoCapitalize="words"
       />
+
+      {isSyncConfigured ? (
+        <>
+          <SectionHeader title="Account & sync" />
+          <Card padded={false}>
+            {account ? (
+              <>
+                <Row
+                  title={account.email ?? 'Signed in'}
+                  subtitle={
+                    syncStatus.state === 'syncing'
+                      ? 'Syncing…'
+                      : syncStatus.state === 'error'
+                        ? `Couldn’t sync: ${syncStatus.message}`
+                        : syncStatus.state === 'idle' && syncStatus.lastSyncedAt
+                          ? `Synced ${formatSyncTime(syncStatus.lastSyncedAt)}${pendingChanges ? ` · ${pendingChanges} change${pendingChanges === 1 ? '' : 's'} waiting` : ''}`
+                          : 'Waiting to sync'
+                  }
+                  left={
+                    <Ionicons
+                      name={syncStatus.state === 'error' ? 'cloud-offline-outline' : 'cloud-done-outline'}
+                      size={22}
+                      color={syncStatus.state === 'error' ? c.warning : c.success}
+                    />
+                  }
+                />
+                <Divider inset={50} />
+                <Row title="Sync now" left={<Ionicons name="sync-outline" size={20} color={c.accent} />} onPress={syncNow} />
+                <Divider inset={50} />
+                <Row
+                  title="Sign out"
+                  subtitle="Your data stays in your account and is removed from this device."
+                  left={<Ionicons name="log-out-outline" size={20} color={c.accent} />}
+                  onPress={() =>
+                    confirm('Sign out?', 'Your subscriptions stay in your account and are removed from this device.', () =>
+                      signOut().catch((e) => Alert.alert('Could not sign out', e instanceof Error ? e.message : String(e))),
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <Row
+                title="Sign in to sync"
+                subtitle="Back up your subscriptions and use them on all your devices."
+                left={<Ionicons name="cloud-upload-outline" size={22} color={c.accent} />}
+                chevron
+                onPress={() => router.push('/account')}
+              />
+            )}
+          </Card>
+        </>
+      ) : null}
 
       <SectionHeader title="Preferences" />
       <Card padded={false}>
@@ -158,15 +212,40 @@ export default function Profile() {
           title="Delete all data"
           destructive
           left={<Ionicons name="trash-outline" size={20} color={c.error} />}
-          onPress={() => confirm('Delete all data?', 'This removes every subscription and setting from this device. It cannot be undone.', reset)}
+          onPress={() =>
+            confirm(
+              'Delete all subscriptions?',
+              account
+                ? 'This removes every subscription from this device and from your account. It cannot be undone.'
+                : 'This removes every subscription and setting from this device. It cannot be undone.',
+              reset,
+            )
+          }
         />
+        {account ? (
+          <>
+            <Divider inset={48} />
+            <Row
+              title="Delete account"
+              subtitle="Permanently deletes your account and everything synced to it."
+              destructive
+              left={<Ionicons name="person-remove-outline" size={20} color={c.error} />}
+              onPress={() =>
+                confirm('Delete your account?', 'Your account and all synced data are deleted permanently. This cannot be undone.', () =>
+                  deleteAccount().catch((e) => Alert.alert('Could not delete account', e instanceof Error ? e.message : String(e))),
+                )
+              }
+            />
+          </>
+        ) : null}
       </Card>
 
       <SectionHeader title="Privacy" />
       <Card style={{ gap: space.sm }}>
         <Text variant="subhead" muted>
-          Renewly stores your subscriptions on this device only. It never asks for bank logins or card numbers, and nothing is
-          uploaded. Cloud sync and account sign-in are planned and will be opt-in.
+          {account
+            ? 'Your subscriptions are stored on this device and in your Renewly account, which only you can read. Renewly never asks for bank logins or card numbers.'
+            : 'Your subscriptions are stored on this device only. Renewly never asks for bank logins or card numbers. Cloud sync is optional and needs sign-in.'}
         </Text>
       </Card>
 

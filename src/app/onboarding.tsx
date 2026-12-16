@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AccountForm } from '../components/AccountForm';
 import { DateField } from '../components/DateField';
 import { space, useTheme } from '../components/theme';
 import { Button, Card, Chip, Field, Monogram, Text, type IconName } from '../components/ui';
@@ -12,10 +13,11 @@ import { CURRENCIES, parseAmount } from '../lib/money';
 import { requestNotificationPermission } from '../lib/notifications';
 import { REMINDER_OPTIONS } from '../lib/reminders';
 import { FREE_SUBSCRIPTION_LIMIT } from '../lib/types';
+import { isSyncConfigured } from '../sync/supabase';
 import { useStore } from '../state/store';
 
 const STEPS = ['welcome', 'currency', 'services', 'details', 'reminders'] as const;
-type Step = (typeof STEPS)[number];
+type Step = (typeof STEPS)[number] | 'signin';
 
 const POPULAR = ['netflix', 'spotify', 'youtube-premium', 'icloud', 'google-one', 'chatgpt', 'claude', 'microsoft-365', 'adobe-cc', 'disney-plus', 'notion', 'gym'];
 
@@ -28,14 +30,19 @@ interface Draft {
 export default function Onboarding() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { preferences, setPreferences, add, today } = useStore();
-  const [step, setStep] = useState<Step>('welcome');
+  const { preferences, setPreferences, add, today, account, syncStatus } = useStore();
+  const [chosenStep, setStep] = useState<Step>('welcome');
+  // After signing in from here: wait for the first sync. An existing account
+  // marks the device onboarded (and the app moves to the tabs); a brand-new
+  // one carries on with setup.
+  const firstSyncDone = syncStatus.state === 'error' || (syncStatus.state === 'idle' && !!syncStatus.lastSyncedAt);
+  const step: Step = chosenStep === 'signin' && account && firstSyncDone ? 'currency' : chosenStep;
   const [currency, setCurrency] = useState(preferences.currency || guessCurrency());
   const [picked, setPicked] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [offsets, setOffsets] = useState<number[]>(preferences.defaultReminderOffsets);
 
-  const index = STEPS.indexOf(step);
+  const index = STEPS.indexOf(step as (typeof STEPS)[number]);
   const go = (s: Step) => setStep(s);
 
   const draftFor = (id: string): Draft => drafts[id] ?? { serviceId: id, amount: '', nextDate: addDays(today, 14) };
@@ -67,6 +74,30 @@ export default function Onboarding() {
       onboarded: true,
     });
   };
+
+  if (step === 'signin') {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.surface, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        {account ? (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl }}>
+            <ActivityIndicator color={c.accent} />
+            <Text variant="callout" muted style={{ textAlign: 'center' }}>
+              Restoring your subscriptions…
+            </Text>
+          </View>
+        ) : (
+          <>
+            <View style={{ flex: 1 }}>
+              <AccountForm onDone={() => {}} intro="Sign in with the email you used before. We’ll email you a code and restore your subscriptions." />
+            </View>
+            <View style={{ padding: space.xl, paddingTop: 0 }}>
+              <Button title="Back" kind="plain" onPress={() => go('welcome')} />
+            </View>
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface, paddingTop: insets.top, paddingBottom: insets.bottom }}>
@@ -221,11 +252,16 @@ export default function Onboarding() {
         ) : null}
         {step === 'reminders' ? <Button title={offsets.length ? 'Allow reminders & finish' : 'Finish'} onPress={finish} /> : null}
         {step !== 'welcome' ? (
-          <Button title="Back" kind="plain" onPress={() => go(step === 'reminders' && !picked.length ? 'services' : STEPS[index - 1])} />
+          <Button title="Back" kind="plain" onPress={() => go(step === 'reminders' && !picked.length ? 'services' : STEPS[Math.max(0, index - 1)])} />
         ) : (
-          <Text variant="footnote" muted style={{ textAlign: 'center' }}>
-            No account or bank login needed. Your data stays on this device.
-          </Text>
+          <>
+            {isSyncConfigured ? (
+              <Button title="I already have an account" kind="plain" onPress={() => go('signin')} />
+            ) : null}
+            <Text variant="footnote" muted style={{ textAlign: 'center' }}>
+              No account or bank login needed. Your data stays on this device unless you turn on sync.
+            </Text>
+          </>
         )}
       </View>
     </View>

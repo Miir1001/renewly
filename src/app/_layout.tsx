@@ -31,6 +31,7 @@ function RootStack() {
           <Stack.Screen name="subscription/edit" options={{ presentation: 'modal', title: 'Subscription' }} />
           <Stack.Screen name="subscription/[id]" options={{ title: '', headerBackTitle: 'Back' }} />
           <Stack.Screen name="pro" options={{ presentation: 'modal', title: 'Renewly Pro' }} />
+          <Stack.Screen name="account" options={{ presentation: 'modal', title: 'Account' }} />
         </Stack.Protected>
         <Stack.Protected guard={!preferences.onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />

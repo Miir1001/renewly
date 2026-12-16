@@ -1,0 +1,74 @@
+import 'react-native-url-polyfill/auto';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { AppState, Platform } from 'react-native';
+
+import type { Cursor, ProfileRow, Remote, SubscriptionRow } from './types';
+
+/**
+ * Set these in `.env` (see `.env.example`). The publishable/anon key is safe
+ * to ship in the app: Row Level Security is what protects the data.
+ * Without them the app runs local-only and hides sign-in.
+ */
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+export const supabase: SupabaseClient | null =
+  url && key
+    ? createClient(url, key, {
+        auth: {
+          storage: Platform.OS === 'web' && typeof window === 'undefined' ? undefined : AsyncStorage,
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: false,
+        },
+      })
+    : null;
+
+export const isSyncConfigured = supabase !== null;
+
+// Refresh the session only while the app is in the foreground (Supabase's recommendation for React Native).
+if (supabase && Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
+
+const SUB_COLUMNS =
+  'id,service_id,name,category,amount_minor,currency,cycle_unit,cycle_count,next_date,anchor_day,status,is_trial,payment_method,notes,url,cancel_url,reminder_offsets,price_history,payments,cancellation,created_at,updated_at,deleted_at,server_updated_at';
+
+export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
+  return {
+    async upsertSubscriptions(rows: SubscriptionRow[]) {
+      for (let i = 0; i < rows.length; i += 200) {
+        const { error } = await client.from('subscriptions').upsert(rows.slice(i, i + 200), { onConflict: 'id' });
+        if (error) throw error;
+      }
+    },
+    async pullSubscriptions(after: Cursor | null, limit: number) {
+      let q = client
+        .from('subscriptions')
+        .select(SUB_COLUMNS)
+        .order('server_updated_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(limit);
+      if (after) {
+        q = q.or(`server_updated_at.gt."${after.ts}",and(server_updated_at.eq."${after.ts}",id.gt.${after.id})`);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data ?? []) as unknown as SubscriptionRow[];
+    },
+    async upsertProfile(row: ProfileRow) {
+      const { error } = await client.from('profiles').upsert(row, { onConflict: 'user_id' });
+      if (error) throw error;
+    },
+    async getProfile() {
+      const { data, error } = await client.from('profiles').select('*').eq('user_id', userId).maybeSingle();
+      if (error) throw error;
+      return (data as ProfileRow | null) ?? null;
+    },
+  };
+}
