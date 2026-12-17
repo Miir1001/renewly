@@ -31,8 +31,13 @@ jest.mock('react-native-purchases', () => ({
 }));
 jest.mock('./config', () => ({ revenueCatKey: () => ({ key: 'appl_test', simulated: false }) }));
 
+const mockRefresh = jest.fn<() => Promise<boolean>>();
+jest.mock('../sync/supabase', () => ({ refreshServerEntitlement: () => mockRefresh() }));
+
 const mockStore = {
   ready: true,
+  heldBack: 0,
+  syncNow: jest.fn(async () => {}),
   account: null as { userId: string; email: string | null } | null,
   preferences: { pro: false },
   setPreferences: jest.fn((p: { pro?: boolean }) => {
@@ -63,6 +68,8 @@ beforeEach(() => {
   mockStore.ready = true;
   mockStore.account = null;
   mockStore.preferences = { pro: false };
+  mockStore.heldBack = 0;
+  mockRefresh.mockResolvedValue(true);
   mockPurchases.getCustomerInfo.mockResolvedValue(FREE);
   mockPurchases.isAnonymous.mockResolvedValue(true);
   mockPurchases.logIn.mockResolvedValue({ customerInfo: PRO, created: false });
@@ -129,6 +136,39 @@ describe('ProProvider', () => {
     await flush();
     expect(mockPurchases.logOut).toHaveBeenCalledTimes(1);
     expect(result.current.status.active).toBe(false);
+  });
+
+  it('tells the server about Pro once per signed-in user, and retries held-back uploads', async () => {
+    mockPurchases.getCustomerInfo.mockResolvedValue(PRO);
+    const { rerender } = await load();
+    await flush();
+    // Signed out: there is no server account to update.
+    expect(mockRefresh).not.toHaveBeenCalled();
+
+    mockStore.account = { userId: 'user-1', email: null };
+    await rerender({});
+    await flush();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStore.syncNow).not.toHaveBeenCalled();
+
+    await rerender({});
+    await flush();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+    // The server refused subscriptions over the free limit: refresh, then upload again.
+    mockStore.heldBack = 2;
+    await rerender({});
+    await flush();
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+    expect(mockStore.syncNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refresh the server for free users', async () => {
+    mockStore.account = { userId: 'user-1', email: null };
+    mockPurchases.logIn.mockResolvedValue({ customerInfo: FREE, created: false });
+    await load();
+    await flush();
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   it('reports purchase outcomes', async () => {

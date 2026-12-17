@@ -12,5 +12,8 @@ trap '"$bin/pg_ctl" -D "$data" stop -m immediate >/dev/null 2>&1 || true; rm -rf
 psql=(psql -h "$data" -p "$port" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 "${psql[@]}" -f "$here/auth_stub.sql"
 for f in "$here"/../migrations/*.sql; do "${psql[@]}" -f "$f"; done
-"${psql[@]}" -f "$here/rls_test.sql" 2>&1 >/dev/null | sed 's/^psql:[^ ]* NOTICE:  /  /'
+for t in "$here"/*_test.sql; do
+  echo "$(basename "$t"):"
+  "${psql[@]}" -f "$t" 2>&1 >/dev/null | sed 's/^psql:[^ ]* NOTICE:  /  /'
+done
 echo "All database tests passed."

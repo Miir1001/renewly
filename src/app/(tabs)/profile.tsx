@@ -9,6 +9,7 @@ import { requestNotificationPermission } from '../../lib/notifications';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
 import { CURRENCIES } from '../../lib/money';
 import { formatSyncTime } from '../../lib/dates';
+import { FREE_SUBSCRIPTION_LIMIT } from '../../lib/types';
 import { describeStatus } from '../../pro/plans';
 import { usePro } from '../../pro/ProProvider';
 import { isSyncConfigured } from '../../sync/supabase';
@@ -27,7 +28,7 @@ function confirm(title: string, message: string, onOk: () => void) {
 
 export default function Profile() {
   const { c } = useTheme();
-  const { preferences, setPreferences, exportData, importData, reset, subscriptions, account, syncStatus, pendingChanges, syncNow, signOut, deleteAccount } = useStore();
+  const { preferences, setPreferences, exportData, importData, reset, subscriptions, account, syncStatus, pendingChanges, heldBack, syncNow, signOut, deleteAccount } = useStore();
   const pro = usePro();
   const [showCurrencies, setShowCurrencies] = useState(false);
   const [importText, setImportText] = useState('');
@@ -142,6 +143,22 @@ export default function Profile() {
                     />
                   }
                 />
+                {heldBack ? (
+                  <>
+                    <Divider inset={50} />
+                    <Row
+                      title={`${heldBack} ${heldBack === 1 ? 'subscription isn’t' : 'subscriptions aren’t'} backed up`}
+                      subtitle={
+                        pro.status.active
+                          ? 'Confirming your Pro purchase with your account. They’ll upload in a moment.'
+                          : `Your account is on the free plan, which keeps ${FREE_SUBSCRIPTION_LIMIT} active subscriptions. Upgrade to Pro to back up the rest; they stay on this device meanwhile.`
+                      }
+                      left={<Ionicons name="alert-circle-outline" size={22} color={c.warning} />}
+                      chevron={!pro.status.active}
+                      onPress={pro.status.active ? syncNow : () => router.push('/pro')}
+                    />
+                  </>
+                ) : null}
                 <Divider inset={50} />
                 <Row title="Sync now" left={<Ionicons name="sync-outline" size={20} color={c.accent} />} onPress={syncNow} />
                 <Divider inset={50} />

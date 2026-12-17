@@ -1,0 +1,32 @@
+// The real outside world for the handlers: RevenueCat's REST API and the
+// database, with the service role (bypasses Row Level Security).
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+import type { EntitlementRow } from './entitlement.ts';
+import type { Deps } from './handlers.ts';
+
+function env(name: string): string {
+  const v = Deno.env.get(name);
+  if (!v) throw new Error(`Missing secret ${name}`);
+  return v;
+}
+
+export const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+export const deps: Deps = {
+  async fetchSubscriber(userId) {
+    const res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`, {
+      headers: { Authorization: `Bearer ${env('REVENUECAT_SECRET_KEY')}`, Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`RevenueCat answered ${res.status}`);
+    return await res.json();
+  },
+  async saveEntitlement(row: EntitlementRow) {
+    const { error } = await admin.from('entitlements').upsert(row, { onConflict: 'user_id' });
+    // 23503: the user was deleted in the meantime. Nothing to store.
+    if (error && error.code !== '23503') throw error;
+  },
+  now: () => new Date(),
+};

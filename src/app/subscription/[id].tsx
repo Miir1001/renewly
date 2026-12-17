@@ -28,7 +28,7 @@ export default function SubscriptionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sub = useSubscription(id);
   const { c } = useTheme();
-  const { today, setStatus, remove, markCancellationRequested } = useStore();
+  const { today, setStatus, remove, markCancellationRequested, canAddMore } = useStore();
 
   if (!sub) {
     return (
@@ -208,7 +208,13 @@ export default function SubscriptionDetail() {
           {sub.status === 'active' ? (
             <Button title="Pause" icon="pause" kind="plain" onPress={() => setStatus(sub.id, 'paused')} />
           ) : (
-            <Button title="Reactivate" icon="play" kind="secondary" onPress={() => setStatus(sub.id, 'active')} />
+            <Button
+              title="Reactivate"
+              icon="play"
+              kind="secondary"
+              // A cancelled subscription counts towards the free plan again once reactivated.
+              onPress={() => (sub.status === 'cancelled' && !canAddMore ? router.push('/pro') : setStatus(sub.id, 'active'))}
+            />
           )}
           <Button
             title="Delete"

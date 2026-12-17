@@ -15,7 +15,8 @@ Then press `i` for the iOS simulator, `a` for Android, or `w` for web, or scan t
 
 ```bash
 npm test           # unit tests (billing maths, money, insights, reminders, .ics export, sync engine, Pro purchases)
-npm run test:db    # migrations + Row Level Security tests on a throwaway local Postgres (needs Postgres installed; not as root)
+npm run test:db    # migrations, Row Level Security and free-plan-limit tests on a throwaway local Postgres (needs Postgres installed; not as root)
+(cd supabase/functions && deno test _shared/)   # Edge Function tests (needs Deno)
 npm run typecheck
 npm run lint
 ```
@@ -42,7 +43,6 @@ npm run lint
 ### Not built yet
 
 - **Apple and Google sign-in.** Email codes work everywhere today, including Expo Go. Apple and Google need native builds and provider setup.
-- **Server-side Pro checks.** The free-plan limit is enforced in the app. A RevenueCat webhook into Supabase would let the database enforce it too.
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
 - **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
 
@@ -51,7 +51,7 @@ npm run lint
 Without configuration the app runs local-only and hides sign-in. To turn sync on:
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Apply the schema: open **SQL Editor**, paste `supabase/migrations/20261216000000_init.sql`, and run it. (Or, with the Supabase CLI: `supabase link` then `supabase db push`.)
+2. Apply the schema: with the Supabase CLI, `supabase link` then `supabase db push`. Or open **SQL Editor** and run each file in `supabase/migrations/`, oldest first.
 3. **Authentication → Email Templates → Magic Link**: add the code to the email, e.g. `Your Renewly code is {{ .Token }}`. The app signs in with this 6-digit code, so it needs no deep links. Without this step, users get a link and no code.
 4. Copy `.env.example` to `.env` and fill in **Project URL** and the **anon/publishable key** from Project Settings → API. Restart `npx expo start`.
 
@@ -69,7 +69,7 @@ For production, set up a custom SMTP provider under Authentication → SMTP: Sup
 
 ### Security
 
-Row Level Security is on for every table: users can only read and write their own rows, can't transfer ownership, and can't hard-delete. `supabase/tests/rls_test.sql` checks this, along with the conflict rules and account deletion, against real Postgres in CI.
+Row Level Security is on for every table: users can only read and write their own rows, can't transfer ownership, and can't hard-delete. Users can't write their own Pro entitlement. `supabase/tests/rls_test.sql` and `supabase/tests/pro_limit_test.sql` check this, along with the conflict rules, the free plan limit and account deletion, against real Postgres in CI.
 
 ## Pro subscriptions (RevenueCat)
 
@@ -93,6 +93,32 @@ Real purchases need a native build, because Expo Go doesn't include RevenueCat's
 - **Restore purchases** is on the paywall and in Profile, for reinstalls and new devices without an account.
 - **Manage subscription** opens the store's subscription settings. Deleting a Renewly account doesn't cancel a store subscription, and the confirmation says so.
 - **Errors**: cancelling a purchase shows nothing. A pending payment (e.g. Ask to Buy), a network problem, or a product already owned each get a specific message.
+
+### The free plan limit on the server
+
+With cloud sync on, the database enforces the free plan's 5 active subscriptions too, so a modified or out-of-date app can't store more. It needs two Edge Functions that tell Supabase who has Pro.
+
+**Setup** (Supabase CLI, after `supabase link`):
+
+1. Apply the migrations: `supabase db push` (adds `supabase/migrations/20261217000000_pro_limit.sql`).
+2. Set the function secrets. The RevenueCat **secret** API key (`sk_…`, from Project settings → API keys) never goes in the app. The webhook secret is any long random string you choose:
+   ```bash
+   supabase secrets set REVENUECAT_SECRET_KEY=sk_... REVENUECAT_WEBHOOK_SECRET=$(openssl rand -hex 32)
+   ```
+3. Deploy the functions. The webhook is called by RevenueCat, which has no Supabase token, so it checks the webhook secret instead:
+   ```bash
+   supabase functions deploy revenuecat-webhook --no-verify-jwt
+   supabase functions deploy refresh-entitlement
+   ```
+4. In RevenueCat → Integrations → Webhooks, add `https://<project-ref>.supabase.co/functions/v1/revenuecat-webhook` with the **Authorization header** `Bearer <your webhook secret>`.
+
+**How it works**
+
+- `entitlements` holds each user's `pro` entitlement as RevenueCat reports it. Only the functions can write it (with the service role); users can read their own row and nothing else.
+- **The webhook** fires on purchases, renewals, cancellations, refunds, expirations and transfers. Events can come late, twice or out of order, so it uses the event only to find the users, then re-reads their current state from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
+- **`refresh-entitlement`** lets the signed-in app ask for the same re-read straight after a purchase, so the server knows about Pro before the webhook arrives. The app also calls it at launch, which repairs a webhook that never arrived.
+- **The limit** (`subscriptions_free_limit` trigger) only blocks writes that add an active or paused subscription: a new one, or reactivating a cancelled one. Edits, pauses, cancellations and deletions always go through, so someone whose Pro has lapsed keeps full use of the subscriptions they have. Expiry is checked against the clock, with the store's billing grace period honoured, so Pro lapses on time even if a webhook is lost.
+- **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Profile says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
 
 ## How the money and dates work
 
@@ -122,13 +148,13 @@ src/
   state/store.tsx      React context + AsyncStorage persistence, change tracking, auto-sync
   sync/                sync engine (pure, tested), Supabase client and row mapping
 supabase/
-  migrations/          database schema with Row Level Security
-  tests/               RLS and conflict-rule tests (plain Postgres, no Docker)
+  migrations/          database schema with Row Level Security, free plan limit
+  functions/           Edge Functions (Deno): RevenueCat webhook, refresh-entitlement
+  tests/               RLS, conflict-rule and limit tests (plain Postgres, no Docker)
 ```
 
 ## Next steps
 
-1. RevenueCat webhook into Supabase, so the database can enforce the free-plan limit too.
-2. Server-side reminder job (Supabase scheduled function + push) as a second layer next to local notifications.
-3. Sign in with Apple and Google.
-4. Receipt import with OCR and a user-confirmation step.
+1. Server-side reminder job (Supabase scheduled function + push) as a second layer next to local notifications.
+2. Sign in with Apple and Google.
+3. Receipt import with OCR and a user-confirmation step.

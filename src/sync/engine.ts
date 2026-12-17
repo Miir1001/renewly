@@ -1,6 +1,6 @@
 import type { Preferences, Subscription } from '../lib/types';
 import { fromProfileRow, fromRow, type SyncedPreferences, toProfileRow, toRow, tombstoneRow } from './mapping';
-import type { Remote, SubscriptionRow, SyncState } from './types';
+import { FreePlanLimitError, type Remote, type SubscriptionRow, type SyncState } from './types';
 
 /**
  * Local-first sync. One run:
@@ -22,6 +22,12 @@ export interface LocalState {
 export interface SyncResult {
   pushed: number;
   pulled: number;
+  /**
+   * Subscriptions the server refused because the account is on the free plan
+   * and already at its limit. They stay on this device, queued, and upload
+   * once the account has Pro or a slot is freed.
+   */
+  heldBack: string[];
 }
 
 const PAGE = 500;
@@ -80,7 +86,25 @@ export async function runSync(
   }
   const subsById = new Map(start.subscriptions.map((s) => [s.id, s]));
   for (const t of start.sync.tombstones) rows.push(tombstoneRow(subsById.get(t.id), t.id, t.deletedAt));
-  if (rows.length) await remote.upsertSubscriptions(rows);
+  const heldBack: string[] = [];
+  if (rows.length) {
+    try {
+      await remote.upsertSubscriptions(rows);
+    } catch (e) {
+      if (!(e instanceof FreePlanLimitError)) throw e;
+      // The batch was refused as a whole. Send rows one by one so everything
+      // else still syncs and only the rows over the limit stay behind.
+      for (const row of rows) {
+        try {
+          await remote.upsertSubscriptions([row]);
+        } catch (e2) {
+          if (!(e2 instanceof FreePlanLimitError)) throw e2;
+          heldBack.push(row.id);
+          pushedVersions.delete(row.id); // stays dirty
+        }
+      }
+    }
+  }
 
   const profilePushed = start.sync.profileDirty;
   const prefsVersion = start.sync.prefsUpdatedAt;
@@ -128,5 +152,5 @@ export async function runSync(
   }
 
   update.sync((s) => ({ ...s, cursor, lastSyncedAt: now().toISOString() }));
-  return { pushed: rows.length, pulled: toApply.length };
+  return { pushed: rows.length - heldBack.length, pulled: toApply.length, heldBack };
 }

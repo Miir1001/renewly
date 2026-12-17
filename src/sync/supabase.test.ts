@@ -2,11 +2,12 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { createClient } from '@supabase/supabase-js';
 
 import { supabaseRemote } from './supabase';
+import { FreePlanLimitError } from './types';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn() }));
 
 /** Records the HTTP requests supabase-js makes, answering each with `reply`. */
-function recordingClient(reply: unknown = []) {
+function recordingClient(reply: unknown = [], status = 200) {
   const calls: { method: string; url: URL; headers: Headers; body: unknown }[] = [];
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({
@@ -15,7 +16,7 @@ function recordingClient(reply: unknown = []) {
       headers: new Headers(init?.headers),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     });
-    return new Response(JSON.stringify(reply), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(reply), { status, headers: { 'Content-Type': 'application/json' } });
   };
   const client = createClient('https://example.supabase.co', 'anon-key', {
     global: { fetch: fetchImpl as typeof fetch },
@@ -54,6 +55,18 @@ describe('supabaseRemote', () => {
     expect(calls[0].method).toBe('POST');
     expect(calls[0].url.searchParams.get('on_conflict')).toBe('id');
     expect(calls[0].headers.get('Prefer')).toContain('resolution=merge-duplicates');
+  });
+
+  it('reports the free plan limit as FreePlanLimitError, other errors as they are', async () => {
+    // What PostgREST sends when the pro_limit trigger raises errcode RNW01.
+    const limit = { code: 'RNW01', message: 'free_plan_limit: the free plan allows 5 active subscriptions', hint: 'Upgrade to Renewly Pro to add more.', details: null };
+    const { client } = recordingClient(limit, 400);
+    await expect(supabaseRemote(client, 'u1').upsertSubscriptions([{ id: '1' } as never])).rejects.toBeInstanceOf(FreePlanLimitError);
+
+    const other = recordingClient({ code: '23514', message: 'check violation', hint: null, details: null }, 400);
+    const err = await supabaseRemote(other.client, 'u1').upsertSubscriptions([{ id: '1' } as never]).catch((e) => e);
+    expect(err).not.toBeInstanceOf(FreePlanLimitError);
+    expect(err).toMatchObject({ code: '23514' });
   });
 
   it('reads only the signed-in user’s profile', async () => {

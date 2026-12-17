@@ -3,12 +3,17 @@ import { describe, expect, it } from '@jest/globals';
 import type { Preferences, Subscription } from '../lib/types';
 import { type LocalState, linkAccount, mergeRemote, runSync } from './engine';
 import { toRow } from './mapping';
-import { EMPTY_SYNC_STATE, type ProfileRow, type Remote, type SubscriptionRow } from './types';
+import { EMPTY_SYNC_STATE, FreePlanLimitError, type ProfileRow, type Remote, type SubscriptionRow } from './types';
 
-/** In-memory server with the same rules as the SQL trigger: last write wins, deletes stick, server cursor. */
+/**
+ * In-memory server with the same rules as the SQL triggers: last write wins,
+ * deletes stick, server cursor, and (when `freeLimit` is set) the free plan limit.
+ */
 class FakeServer {
   rows = new Map<string, SubscriptionRow>();
   profile: ProfileRow | null = null;
+  freeLimit: number | null = null;
+  calls = 0;
   private clock = Date.parse('2027-01-01T00:00:00Z');
   tick() {
     this.clock += 1000;
@@ -17,14 +22,24 @@ class FakeServer {
   remote(): Remote {
     return {
       upsertSubscriptions: async (rows) => {
+        this.calls++;
         // Like a single SQL statement, a batch can share one timestamp: the id breaks ties.
         const ts = this.tick();
+        const next = new Map(this.rows);
+        const counts = (r?: SubscriptionRow) => !!r && !r.deleted_at && r.status !== 'cancelled';
+        let adds = false;
         for (const r of rows) {
-          const old = this.rows.get(r.id);
+          const old = next.get(r.id);
           if (old && Date.parse(r.updated_at) < Date.parse(old.updated_at)) continue;
           if (old?.deleted_at && !r.deleted_at) continue;
-          this.rows.set(r.id, { ...r, server_updated_at: ts });
+          if (counts(r) && !counts(old)) adds = true;
+          next.set(r.id, { ...r, server_updated_at: ts });
         }
+        // All or nothing, like the AFTER trigger raising inside the statement.
+        if (adds && this.freeLimit !== null && [...next.values()].filter((r) => counts(r)).length > this.freeLimit) {
+          throw new FreePlanLimitError();
+        }
+        this.rows = next;
       },
       pullSubscriptions: async (after, limit) => {
         const key = (r: { server_updated_at?: string; id: string }) => `${r.server_updated_at}|${r.id}`;
@@ -206,6 +221,81 @@ describe('two devices', () => {
     expect(b.state.preferences.reminderHour).toBe(20);
     // Per-device settings are never synced.
     expect(server.profile).not.toHaveProperty('pro');
+  });
+});
+
+describe('free plan limit on the server', () => {
+  it('syncs everything else and holds back only the rows over the limit', async () => {
+    const server = new FakeServer();
+    server.freeLimit = 2;
+    const subs = [sub('One'), sub('Two'), sub('Three'), sub('Four', undefined, { status: 'cancelled' })];
+    const a = device({ subscriptions: subs });
+    a.link(USER);
+    const r = await a.sync(server);
+
+    expect(r.heldBack).toEqual([subs[2].id]);
+    expect(r.pushed).toBe(3);
+    expect([...server.rows.values()].map((x) => x.name).sort()).toEqual(['Four', 'One', 'Two']);
+    // The held-back subscription stays on the device, queued for later.
+    expect(a.state.subscriptions).toHaveLength(4);
+    expect(a.state.sync.dirtyIds).toEqual([subs[2].id]);
+    expect(a.state.sync.lastSyncedAt).not.toBeNull();
+  });
+
+  it('uploads the held-back rows once the account has Pro', async () => {
+    const server = new FakeServer();
+    server.freeLimit = 1;
+    const subs = [sub('One'), sub('Two')];
+    const a = device({ subscriptions: subs });
+    a.link(USER);
+    expect((await a.sync(server)).heldBack).toEqual([subs[1].id]);
+
+    server.freeLimit = null; // the webhook recorded the purchase
+    const r = await a.sync(server);
+    expect(r.heldBack).toEqual([]);
+    expect(server.rows.size).toBe(2);
+    expect(a.state.sync.dirtyIds).toEqual([]);
+  });
+
+  it('keeps edits and deletions of existing subscriptions syncing at the limit', async () => {
+    const server = new FakeServer();
+    server.freeLimit = 1;
+    const one = sub('One');
+    const a = device({ subscriptions: [one] });
+    a.link(USER);
+    await a.sync(server);
+
+    const extra = sub('Extra', '2027-01-02T10:00:00.000Z');
+    a.set((s) => ({
+      ...s,
+      subscriptions: [{ ...one, name: 'One renamed', updatedAt: '2027-01-02T11:00:00.000Z' }, extra],
+      sync: { ...s.sync, dirtyIds: [one.id, extra.id] },
+    }));
+    const r = await a.sync(server);
+    expect(r.heldBack).toEqual([extra.id]);
+    expect(server.rows.get(one.id)?.name).toBe('One renamed');
+  });
+
+  it('sends one request when nothing is over the limit', async () => {
+    const server = new FakeServer();
+    server.freeLimit = 5;
+    const a = device({ subscriptions: [sub('One'), sub('Two')] });
+    a.link(USER);
+    await a.sync(server);
+    expect(server.calls).toBe(1);
+  });
+
+  it('does not swallow other errors', async () => {
+    const server = new FakeServer();
+    const remote = server.remote();
+    remote.upsertSubscriptions = async () => {
+      throw new Error('network down');
+    };
+    const a = device({ subscriptions: [sub('One')] });
+    a.link(USER);
+    await expect(
+      runSync(remote, () => a.state, { subscriptions: () => {}, preferences: () => {}, sync: () => {} }),
+    ).rejects.toThrow('network down');
   });
 });
 

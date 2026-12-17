@@ -42,8 +42,21 @@ export interface ProfileRow {
   server_updated_at?: string;
 }
 
+/**
+ * The server refused a write because it would take a free user past the
+ * free plan's subscription limit (Postgres error RNW01, see the pro_limit
+ * migration). Nothing in the refused batch was stored.
+ */
+export class FreePlanLimitError extends Error {
+  constructor() {
+    super('Free plan limit reached on the server');
+    this.name = 'FreePlanLimitError';
+  }
+}
+
 /** What the sync engine needs from the server. Implemented with Supabase, and in memory for tests. */
 export interface Remote {
+  /** Stores all rows or none. Throws FreePlanLimitError if they'd go past the free plan limit. */
   upsertSubscriptions(rows: SubscriptionRow[]): Promise<void>;
   /** Rows strictly after `after` in (server_updated_at, id) order, oldest first, at most `limit`. */
   pullSubscriptions(after: Cursor | null, limit: number): Promise<SubscriptionRow[]>;

@@ -54,6 +54,8 @@ interface Store {
   account: { email: string | null; userId: string } | null;
   syncStatus: SyncStatus;
   pendingChanges: number;
+  /** Subscriptions the server refused (free plan limit). They stay on this device, queued. */
+  heldBack: number;
   add(input: SubscriptionInput): Subscription;
   update(id: string, input: Partial<SubscriptionInput>): void;
   remove(id: string): void;
@@ -116,6 +118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [heldBack, setHeldBack] = useState<string[]>([]);
   const [today, setToday] = useState(todayISO());
   const loaded = useRef(false);
 
@@ -329,6 +332,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPrefs(DEFAULT_PREFERENCES);
     setSync(EMPTY_SYNC_STATE);
     setSyncError(null);
+    setHeldBack([]);
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -369,7 +373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     running.current = true;
     setSyncing(true);
     try {
-      await runSync(
+      const result = await runSync(
         supabaseRemote(supabase, userId),
         () => latest.current,
         {
@@ -389,6 +393,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
       );
       setSyncError(null);
+      setHeldBack(result.heldBack);
     } catch (e) {
       setSyncError(errorMessage(e));
     } finally {
@@ -420,12 +425,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     await syncNow();
     const s = latest.current.sync;
+    const held = s.dirtyIds.filter((id) => heldBack.includes(id)).length;
+    if (held) {
+      throw new Error(
+        `${held} ${held === 1 ? 'subscription is' : 'subscriptions are'} over the free plan limit and not in your account yet, so signing out would delete ${held === 1 ? 'it' : 'them'}. Upgrade to Pro, or cancel or delete extra subscriptions, then try again.`,
+      );
+    }
     if (s.dirtyIds.length || s.tombstones.length || s.profileDirty) {
       throw new Error('Some changes have not been uploaded yet. Check your connection and try again.');
     }
     await supabase.auth.signOut({ scope: 'local' });
     clearDevice();
-  }, [syncNow, clearDevice]);
+  }, [syncNow, clearDevice, heldBack]);
 
   const deleteAccount = useCallback(async () => {
     if (!supabase) return;
@@ -455,6 +466,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       account,
       syncStatus,
       pendingChanges: pending,
+      heldBack: heldBack.length,
       add,
       update,
       remove,
@@ -471,7 +483,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     // syncStatus is rebuilt each render from the values below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, subscriptions, preferences, today, canAddMore, account, syncing, syncError, sync.lastSyncedAt, pending, add, update, remove, setStatus, markCancellationRequested, confirmPayment, setPreferences, importData, exportData, reset, syncNow, signOut, deleteAccount],
+    [ready, subscriptions, preferences, today, canAddMore, account, syncing, syncError, sync.lastSyncedAt, pending, heldBack, add, update, remove, setStatus, markCancellationRequested, confirmPayment, setPreferences, importData, exportData, reset, syncNow, signOut, deleteAccount],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
