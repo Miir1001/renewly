@@ -53,8 +53,8 @@ export default function Home() {
   });
   const header = (
     <LargeTitle
-      subtitle={preferences.name ? date : undefined}
-      title={preferences.name ? `Hi, ${preferences.name}` : date}
+      subtitle={date}
+      title={preferences.name ? `Hi, ${preferences.name}` : 'Overview'}
       right={<IconButton icon="add" label="Add subscription" onPress={add} />}
     />
   );
