@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
-import type { Cursor, ProfileRow, Remote, SubscriptionRow } from './types';
+import { type Cursor, FreePlanLimitError, type ProfileRow, type Remote, type SubscriptionRow } from './types';
 
 /**
  * Set these in `.env` (see `.env.example`). The publishable/anon key is safe
@@ -44,6 +44,7 @@ export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
     async upsertSubscriptions(rows: SubscriptionRow[]) {
       for (let i = 0; i < rows.length; i += 200) {
         const { error } = await client.from('subscriptions').upsert(rows.slice(i, i + 200), { onConflict: 'id' });
+        if (error?.code === 'RNW01') throw new FreePlanLimitError();
         if (error) throw error;
       }
     },
@@ -71,4 +72,16 @@ export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
       return (data as ProfileRow | null) ?? null;
     },
   };
+}
+
+/**
+ * Asks the server to re-read this user's Pro entitlement from RevenueCat
+ * (the `refresh-entitlement` Edge Function), e.g. right after a purchase,
+ * before RevenueCat's webhook arrives. Resolves to the server's answer.
+ */
+export async function refreshServerEntitlement(): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.functions.invoke<{ pro: boolean }>('refresh-entitlement', { method: 'POST' });
+  if (error) throw error;
+  return !!data?.pro;
 }

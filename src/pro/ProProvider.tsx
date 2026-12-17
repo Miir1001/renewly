@@ -3,6 +3,7 @@ import { Linking, NativeModules, Platform } from 'react-native';
 import Purchases, { INTRO_ELIGIBILITY_STATUS, type CustomerInfo, type PurchasesOffering } from 'react-native-purchases';
 
 import { useStore } from '../state/store';
+import { refreshServerEntitlement } from '../sync/supabase';
 import { revenueCatKey } from './config';
 import { describePurchaseError, NO_PRO, planOptions, proStatus, type PlanOption, type ProStatus } from './plans';
 
@@ -51,7 +52,7 @@ export function resetConfiguredForTests() {
  * id, so Pro carries over to the user's other devices.
  */
 export function ProProvider({ children }: { children: React.ReactNode }) {
-  const { ready, account, preferences, setPreferences } = useStore();
+  const { ready, account, preferences, setPreferences, heldBack, syncNow } = useStore();
   // Null until RevenueCat answers; the cached flag stands in until then.
   const [status, setStatus] = useState<ProStatus | null>(null);
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
@@ -115,6 +116,26 @@ export function ProProvider({ children }: { children: React.ReactNode }) {
       }
     });
   }, [live, userId, apply]);
+
+  // Tell the server as soon as we know the user has Pro, rather than waiting
+  // for RevenueCat's webhook: right after a purchase, at launch (repairs a
+  // missed webhook), and when the server has just refused subscriptions over
+  // the free plan limit. Then retry the upload.
+  const active = !!status?.active;
+  const blocked = heldBack > 0;
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active || !userId) return;
+    const key = `${userId}:${blocked}`;
+    if (told.current === key) return;
+    told.current = key;
+    refreshServerEntitlement().then(
+      (pro) => {
+        if (pro && blocked) syncNow();
+      },
+      (e) => console.warn('Could not refresh Pro on the server', e),
+    );
+  }, [active, userId, blocked, syncNow]);
 
   const loadPlans = useCallback(async () => {
     if (!config) return;

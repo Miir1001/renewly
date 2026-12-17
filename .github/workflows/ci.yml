@@ -27,3 +27,18 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql >/dev/null
           PATH="$(ls -d /usr/lib/postgresql/*/bin | tail -1):$PATH" supabase/tests/run.sh
+
+  functions:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: supabase/functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: deno check revenuecat-webhook/index.ts refresh-entitlement/index.ts
+      - name: Test Edge Functions
+        run: deno test _shared/
