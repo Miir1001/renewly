@@ -26,5 +26,4 @@ jobs:
       - name: Migrations and Row Level Security tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql >/dev/null
-          sudo chmod -R o+rx "$GITHUB_WORKSPACE"
-          sudo -u postgres env PATH="$(ls -d /usr/lib/postgresql/*/bin | tail -1):$PATH" supabase/tests/run.sh
+          PATH="$(ls -d /usr/lib/postgresql/*/bin | tail -1):$PATH" supabase/tests/run.sh
