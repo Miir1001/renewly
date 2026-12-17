@@ -72,7 +72,10 @@ export interface Preferences {
   reminderHour: number;
   notificationsEnabled: boolean;
   onboarded: boolean;
-  /** Local placeholder until RevenueCat entitlements are wired in. */
+  /**
+   * Cached Pro entitlement (from RevenueCat), so the free-plan limit works offline.
+   * In builds without RevenueCat it is a development preview toggle.
+   */
   pro: boolean;
   name?: string;
 }

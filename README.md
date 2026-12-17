@@ -14,7 +14,7 @@ npx expo start
 Then press `i` for the iOS simulator, `a` for Android, or `w` for web, or scan the QR code with Expo Go.
 
 ```bash
-npm test           # unit tests (billing maths, money, insights, reminders, .ics export, sync engine)
+npm test           # unit tests (billing maths, money, insights, reminders, .ics export, sync engine, Pro purchases)
 npm run test:db    # migrations + Row Level Security tests on a throwaway local Postgres (needs Postgres installed; not as root)
 npm run typecheck
 npm run lint
@@ -34,7 +34,7 @@ npm run lint
 | Month calendar, 8-week schedule, `.ics` calendar export | ✅ |
 | Insights: monthly/yearly totals, 6-month charge projection, categories, most expensive, rule-based suggestions | ✅ |
 | Cancellation assistant: official links where known, "requested" and "cancelled" tracking | ✅ |
-| Free plan limit (5) and Pro paywall screen | ✅ (no real purchases yet: see below) |
+| Free plan limit (5), Pro paywall and subscriptions through the App Store and Google Play | ✅ (needs RevenueCat: see below) |
 | JSON backup export/import, delete all data | ✅ |
 | Email-code sign-in, cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
@@ -42,7 +42,7 @@ npm run lint
 ### Not built yet
 
 - **Apple and Google sign-in.** Email codes work everywhere today, including Expo Go. Apple and Google need native builds and provider setup.
-- **Purchases** (RevenueCat with server-side validation). The paywall's "Preview Pro" button only flips a local flag, for testing.
+- **Server-side Pro checks.** The free-plan limit is enforced in the app. A RevenueCat webhook into Supabase would let the database enforce it too.
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
 - **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
 
@@ -65,11 +65,34 @@ For production, set up a custom SMTP provider under Authentication → SMTP: Sup
 - **Pulls are incremental**, using a server-side change cursor (`server_updated_at`, then `id`), so device clocks never cause skipped rows.
 - **First sign-in** uploads what's on the device and downloads what's in the account (merged, nothing overwritten). Signing in on a new device restores everything and skips onboarding.
 - **Sign out** uploads pending changes first, then removes the data from the device. **Delete account** removes the account and all synced data from the server.
-- **Synced:** subscriptions (with price and payment history), currency, name, default reminders, reminder time. **Per device:** notification permission, the Pro preview flag (real entitlements will come from RevenueCat).
+- **Synced:** subscriptions (with price and payment history), currency, name, default reminders, reminder time. **Per device:** notification permission. Pro isn't synced by Renewly: it comes from RevenueCat, which links purchases to the account (see below).
 
 ### Security
 
 Row Level Security is on for every table: users can only read and write their own rows, can't transfer ownership, and can't hard-delete. `supabase/tests/rls_test.sql` checks this, along with the conflict rules and account deletion, against real Postgres in CI.
+
+## Pro subscriptions (RevenueCat)
+
+Pro is sold as an auto-renewing subscription, yearly ($19.99) or monthly ($2.99), through the App Store and Google Play, managed by [RevenueCat](https://www.revenuecat.com). Without a RevenueCat key, release builds say Pro is available in the iPhone and Android apps; development builds show a "Preview Pro" button that unlocks Pro locally.
+
+**Setup**
+
+1. In App Store Connect and Google Play Console, create two auto-renewable subscriptions in one subscription group, e.g. `renewly_pro_yearly` ($19.99) and `renewly_pro_monthly` ($2.99). An introductory free trial is optional: the paywall shows it ("Start 1-week free trial") only to users who are still eligible.
+2. In RevenueCat, create a project with an iOS and an Android app and connect them to the stores (App Store Connect API key with in-app purchase access; Google Play service account).
+3. Create an **entitlement** with the identifier `pro` and attach both products.
+4. Make the **current offering** contain the yearly product as the **Annual** package and the monthly product as the **Monthly** package. Prices on the paywall come from the store, localized, so they always match what the user pays.
+5. Put the public SDK keys in `.env`: `EXPO_PUBLIC_REVENUECAT_IOS_KEY` (`appl_…`) and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` (`goog_…`).
+6. Set `EXPO_PUBLIC_TERMS_URL` and `EXPO_PUBLIC_PRIVACY_URL`. Apple requires links to both on the paywall, and they are shown only when set.
+
+Real purchases need a native build, because Expo Go doesn't include RevenueCat's native code: `npx expo run:ios`, `npx expo run:android`, or an EAS development build. To try the flow in Expo Go or on web, set `EXPO_PUBLIC_REVENUECAT_TEST_KEY` to your RevenueCat **Test Store** key (`test_…`): purchases are simulated, nobody is charged, and the paywall says so.
+
+**How it works**
+
+- **The store is the source of truth.** The app reads the `pro` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
+- **Pro follows the Renewly account.** When the user signs in, RevenueCat's user becomes their Supabase user id, so a purchase made on one device unlocks Pro on their other devices. A purchase made before signing in normally carries over to the account on sign-in; if it doesn't, "Restore purchases" moves it, following the project's *transfer behavior* setting in RevenueCat. Signing out returns RevenueCat to an anonymous user.
+- **Restore purchases** is on the paywall and in Profile, for reinstalls and new devices without an account.
+- **Manage subscription** opens the store's subscription settings. Deleting a Renewly account doesn't cancel a store subscription, and the confirmation says so.
+- **Errors**: cancelling a purchase shows nothing. A pending payment (e.g. Ask to Buy), a network problem, or a product already owned each get a specific message.
 
 ## How the money and dates work
 
@@ -91,10 +114,11 @@ src/
     subscription/      edit (add/edit modal, with catalog picker), [id] (detail)
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
     account.tsx        email-code sign-in
-    pro.tsx            paywall
+    pro.tsx            paywall and Pro status
   components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow
   data/                service catalog, categories
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics
+  pro/                 RevenueCat provider, plans and entitlement logic (tested)
   state/store.tsx      React context + AsyncStorage persistence, change tracking, auto-sync
   sync/                sync engine (pure, tested), Supabase client and row mapping
 supabase/
@@ -104,7 +128,7 @@ supabase/
 
 ## Next steps
 
-1. RevenueCat entitlements in place of the local `pro` flag.
+1. RevenueCat webhook into Supabase, so the database can enforce the free-plan limit too.
 2. Server-side reminder job (Supabase scheduled function + push) as a second layer next to local notifications.
 3. Sign in with Apple and Google.
 4. Receipt import with OCR and a user-confirmation step.
