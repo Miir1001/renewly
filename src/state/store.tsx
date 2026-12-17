@@ -4,6 +4,7 @@ import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { revokeAppleSignIn, signOutOfProviders, usesAppleSignIn } from '../auth/social';
 import { anchorDayOf, rollForward } from '../lib/billing';
 import { todayISO } from '../lib/dates';
 import { syncReminders } from '../lib/notifications';
@@ -51,7 +52,7 @@ interface Store {
   today: string;
   canAddMore: boolean;
   /** Signed-in account, when cloud sync is configured. */
-  account: { email: string | null; userId: string } | null;
+  account: { email: string | null; userId: string; apple: boolean } | null;
   syncStatus: SyncStatus;
   pendingChanges: number;
   /** Subscriptions the server refused (free plan limit). They stay on this device, queued. */
@@ -435,16 +436,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Some changes have not been uploaded yet. Check your connection and try again.');
     }
     await supabase.auth.signOut({ scope: 'local' });
+    await signOutOfProviders();
     clearDevice();
   }, [syncNow, clearDevice, heldBack]);
 
   const deleteAccount = useCallback(async () => {
     if (!supabase) return;
+    // Apple requires apps to revoke Sign in with Apple when the account goes.
+    if (usesAppleSignIn(session)) {
+      let confirmed = true;
+      try {
+        confirmed = await revokeAppleSignIn();
+      } catch (e) {
+        // Don't keep the user's data hostage to Apple's servers: delete anyway.
+        console.warn('Could not revoke Sign in with Apple', e);
+      }
+      // The user closed Apple's sheet: nothing is deleted.
+      if (!confirmed) return;
+    }
     const { error } = await supabase.rpc('delete_account');
     if (error) throw error;
     await supabase.auth.signOut({ scope: 'local' });
+    await signOutOfProviders();
     clearDevice();
-  }, [clearDevice]);
+  }, [clearDevice, session]);
 
   const syncStatus: SyncStatus = !supabase || !userId
     ? { state: 'off' }
@@ -454,7 +469,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ? { state: 'error', message: syncError, lastSyncedAt: sync.lastSyncedAt }
         : { state: 'idle', lastSyncedAt: sync.lastSyncedAt };
 
-  const account = useMemo(() => (session ? { email: session.user.email ?? null, userId: session.user.id } : null), [session]);
+  const account = useMemo(
+    () => (session ? { email: session.user.email ?? null, userId: session.user.id, apple: usesAppleSignIn(session) } : null),
+    [session],
+  );
 
   const value = useMemo<Store>(
     () => ({

@@ -307,7 +307,7 @@ export default function Profile() {
                   'Delete your account?',
                   `Your account and all synced data are deleted permanently. This cannot be undone.${
                     pro.status.active ? ' Deleting your account doesn’t cancel Renewly Pro: cancel it in your store account settings.' : ''
-                  }`,
+                  }${account.apple && Platform.OS === 'ios' ? ' Apple will then ask you to confirm, so Renewly can unlink your Apple Account.' : ''}`,
                   () =>
                     deleteAccount().catch((e) => Alert.alert('Could not delete account', e instanceof Error ? e.message : String(e))),
                 )

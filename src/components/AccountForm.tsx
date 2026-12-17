@@ -1,6 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import React, { useState } from 'react';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+
+import { isAppleSignInAvailable, isGoogleSignInAvailable, signInWithApple, signInWithGoogle, type SocialResult } from '../auth/social';
 
 import { space, useTheme } from './theme';
 import { Button, Card, Field, Text } from './ui';
@@ -9,13 +12,65 @@ import { useStore } from '../state/store';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function messageOf(e: unknown) {
+  return e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'Something went wrong. Please try again.';
+}
+
+/** Sign in with Apple (iOS) and Google (iOS and Android builds that have it set up). Renders nothing elsewhere. */
+function SocialSignIn({ busy, onStart, onResult, onError }: { busy: boolean; onStart: () => void; onResult: (r: SocialResult) => void; onError: (message: string) => void }) {
+  const { c, isDark } = useTheme();
+  const [apple, setApple] = useState(false);
+  const google = isGoogleSignInAvailable();
+  useEffect(() => {
+    let live = true;
+    isAppleSignInAvailable().then((ok) => live && setApple(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!apple && !google) return null;
+
+  const run = (fn: () => Promise<SocialResult>) => async () => {
+    if (busy) return;
+    onStart();
+    try {
+      onResult(await fn());
+    } catch (e) {
+      onError(messageOf(e));
+    }
+  };
+
+  return (
+    <View style={{ gap: space.md }}>
+      {apple ? (
+        <AppleAuthentication.AppleAuthenticationButton
+          buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={isDark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={12}
+          style={{ height: 50, opacity: busy ? 0.4 : 1 }}
+          onPress={run(signInWithApple)}
+        />
+      ) : null}
+      {google ? <Button title="Continue with Google" icon="logo-google" kind="secondary" onPress={run(signInWithGoogle)} disabled={busy} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
+        <Text variant="footnote" muted>
+          or use your email
+        </Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
+      </View>
+    </View>
+  );
+}
+
 /**
- * Sign in with a one-time code sent by email. Works in Expo Go and on the web
- * without deep links; Apple and Google sign-in come with the native builds.
+ * Sign in with Apple or Google where the build supports it, or with a
+ * one-time code sent by email, which works everywhere (Expo Go and the web
+ * included) without deep links.
  */
 export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: string }) {
   const { c } = useTheme();
-  const { account, subscriptions } = useStore();
+  const { account, subscriptions, preferences, setPreferences } = useStore();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
@@ -40,7 +95,7 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
           <Ionicons name="checkmark-circle" size={56} color={c.success} />
           <Text variant="title">You’re signed in</Text>
           <Text variant="callout" muted style={{ textAlign: 'center' }}>
-            {account.email}. Your subscriptions now sync across your devices.
+            {account.email ? `${account.email}. ` : ''}Your subscriptions now sync across your devices.
           </Text>
         </View>
         <Button title="Done" onPress={onDone} />
@@ -58,6 +113,14 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
     if (e) return setError(e.message);
     setEmail(value);
     setStep('code');
+  };
+
+  const socialResult = (r: SocialResult) => {
+    setBusy(false);
+    if (r.status === 'cancelled') return;
+    // Apple shares the name only on the first sign-in, so keep it if we have no name yet.
+    if (r.name && !preferences.name) setPreferences({ name: r.name });
+    onDone();
   };
 
   const verify = async () => {
@@ -83,9 +146,21 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
               <Text variant="title">Sync across devices</Text>
               <Text variant="callout" muted>
                 {intro ??
-                  'Sign in with your email to back up your subscriptions and use Renewly on your phone, tablet and the web. No password needed: we’ll email you a code.'}
+                  'Sign in to back up your subscriptions and use Renewly on your phone, tablet and the web. No password needed.'}
               </Text>
             </View>
+            <SocialSignIn
+              busy={busy}
+              onStart={() => {
+                setBusy(true);
+                setError(null);
+              }}
+              onResult={socialResult}
+              onError={(m) => {
+                setBusy(false);
+                setError(m);
+              }}
+            />
             <Field
               label="Email"
               value={email}
@@ -98,7 +173,6 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
               autoComplete="email"
               keyboardType="email-address"
               textContentType="emailAddress"
-              autoFocus
               onSubmitEditing={sendCode}
               error={error ?? undefined}
             />

@@ -1,0 +1,149 @@
+import type { Session } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
+import { Platform, TurboModuleRegistry } from 'react-native';
+
+import { supabase } from '../sync/supabase';
+
+/**
+ * Sign in with Apple (iOS) and Google (iOS and Android). Both use the
+ * platform's native sheet, then hand the provider's ID token to Supabase
+ * (`signInWithIdToken`), so no browser redirect or deep link is involved.
+ * The email code in AccountForm stays available everywhere, including web.
+ */
+
+/** Read when called (Expo inlines these at build time either way). */
+function googleClientIds() {
+  return { webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID };
+}
+
+export type SocialResult = { status: 'signed-in'; name?: string } | { status: 'cancelled' };
+
+type GoogleModule = typeof import('@react-native-google-signin/google-signin');
+
+/**
+ * Google's native module throws as soon as it's imported if it isn't linked
+ * (Expo Go, web), so load it only after checking it's there.
+ */
+function google(): GoogleModule | null {
+  if (TurboModuleRegistry.get('RNGoogleSignin') == null) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('@react-native-google-signin/google-signin') as GoogleModule;
+}
+
+/** Whether this build can offer "Continue with Google". */
+export function isGoogleSignInAvailable() {
+  const { webClientId, iosClientId } = googleClientIds();
+  if (!supabase || !webClientId) return false;
+  // iOS also needs its own client id (and the URL scheme the config plugin adds from it).
+  if (Platform.OS === 'ios' && !iosClientId) return false;
+  return (Platform.OS === 'ios' || Platform.OS === 'android') && TurboModuleRegistry.get('RNGoogleSignin') != null;
+}
+
+/** Whether this device can offer Sign in with Apple (iOS 13+). */
+export async function isAppleSignInAvailable(): Promise<boolean> {
+  if (!supabase || Platform.OS !== 'ios') return false;
+  return AppleAuthentication.isAvailableAsync().catch(() => false);
+}
+
+/** "Ada Lovelace" from Apple's name parts. Apple shares the name only on the first sign-in. */
+export function appleDisplayName(name: AppleAuthentication.AppleAuthenticationFullName | null | undefined): string | undefined {
+  const joined = [name?.givenName, name?.familyName]
+    .map((p) => p?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return joined || name?.nickname?.trim() || undefined;
+}
+
+function isAppleCancel(e: unknown) {
+  return (e as { code?: string } | null)?.code === 'ERR_REQUEST_CANCELED';
+}
+
+export async function signInWithApple(): Promise<SocialResult> {
+  if (!supabase) throw new Error('Cloud sync isn’t set up in this build.');
+  // Apple gets the SHA-256 of a one-time value and puts it in the token;
+  // Supabase gets the value itself and checks they match, so a stolen token
+  // can't be replayed.
+  const rawNonce = Crypto.randomUUID();
+  const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      nonce: hashedNonce,
+    });
+  } catch (e) {
+    if (isAppleCancel(e)) return { status: 'cancelled' };
+    throw e;
+  }
+  if (!credential.identityToken) throw new Error('Apple didn’t return a sign-in token. Please try again.');
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: rawNonce });
+  if (error) throw error;
+
+  const name = appleDisplayName(credential.fullName);
+  // Apple's token never contains the name, so keep it on the account.
+  if (name) await supabase.auth.updateUser({ data: { full_name: name } }).catch(() => undefined);
+  return { status: 'signed-in', name };
+}
+
+export async function signInWithGoogle(): Promise<SocialResult> {
+  if (!supabase) throw new Error('Cloud sync isn’t set up in this build.');
+  const g = google();
+  if (!g) throw new Error('Google sign-in isn’t available in this build.');
+  const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = g;
+  // The web client id makes Google issue an ID token for Supabase to verify.
+  GoogleSignin.configure(googleClientIds());
+  let idToken: string | null;
+  let name: string | undefined;
+  try {
+    if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const res = await GoogleSignin.signIn();
+    if (!isSuccessResponse(res)) return { status: 'cancelled' };
+    idToken = res.data.idToken;
+    name = res.data.user.name ?? undefined;
+  } catch (e) {
+    if (isErrorWithCode(e) && (e.code === statusCodes.SIGN_IN_CANCELLED || e.code === statusCodes.IN_PROGRESS)) {
+      return { status: 'cancelled' };
+    }
+    if (isErrorWithCode(e) && e.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+      throw new Error('Google sign-in needs Google Play services on this device. Use your email instead.');
+    }
+    throw e;
+  }
+  if (!idToken) throw new Error('Google didn’t return a sign-in token. Please try again.');
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
+  if (error) throw error;
+  return { status: 'signed-in', name };
+}
+
+/** Forget the Google account on this device, so the next sign-in shows the account picker. */
+export async function signOutOfProviders() {
+  await google()?.GoogleSignin.signOut().catch(() => undefined);
+}
+
+/** Whether the account has Sign in with Apple linked (and so needs revoking on deletion). */
+export function usesAppleSignIn(session: Pick<Session, 'user'> | null | undefined): boolean {
+  const meta = session?.user.app_metadata;
+  return meta?.provider === 'apple' || (Array.isArray(meta?.providers) && meta.providers.includes('apple'));
+}
+
+/**
+ * Apple requires apps to revoke the user's Sign in with Apple tokens when they
+ * delete their account. That needs a fresh authorization code, so Apple asks
+ * the user to confirm (Face ID or passcode); the `apple-revoke` Edge Function
+ * then revokes it with Apple. Returns false if the user cancelled.
+ */
+export async function revokeAppleSignIn(): Promise<boolean> {
+  if (!supabase || Platform.OS !== 'ios') return true;
+  let code: string | null;
+  try {
+    code = (await AppleAuthentication.signInAsync({ requestedScopes: [] })).authorizationCode;
+  } catch (e) {
+    if (isAppleCancel(e)) return false;
+    throw e;
+  }
+  if (!code) throw new Error('Apple didn’t return an authorization code.');
+  const { error } = await supabase.functions.invoke('apple-revoke', { body: { code } });
+  if (error) throw error;
+  return true;
+}

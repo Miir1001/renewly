@@ -88,7 +88,7 @@ export default function Onboarding() {
         ) : (
           <>
             <View style={{ flex: 1 }}>
-              <AccountForm onDone={() => {}} intro="Sign in with the email you used before. We’ll email you a code and restore your subscriptions." />
+              <AccountForm onDone={() => {}} intro="Sign in to the account you used before to restore your subscriptions." />
             </View>
             <View style={{ padding: space.xl, paddingTop: 0 }}>
               <Button title="Back" kind="plain" onPress={() => go('welcome')} />
