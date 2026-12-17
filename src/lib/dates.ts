@@ -113,3 +113,15 @@ export function relativeDays(iso: ISODate, today: ISODate): string {
   if (n < 0) return `${-n} days ago`;
   return formatDate(iso);
 }
+
+/** "just now", "5 min ago", "at 14:05", or a date, for a past timestamp. */
+export function formatSyncTime(isoTimestamp: string, now: Date = new Date()): string {
+  const t = new Date(isoTimestamp);
+  const mins = Math.round((now.getTime() - t.getTime()) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (t.toDateString() === now.toDateString()) {
+    return `at ${new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(t)}`;
+  }
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(t);
+}
