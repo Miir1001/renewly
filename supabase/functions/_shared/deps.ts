@@ -5,7 +5,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 import type { EntitlementRow } from './entitlement.ts';
 import type { Deps } from './handlers.ts';
 
-function env(name: string): string {
+export function env(name: string): string {
   const v = Deno.env.get(name);
   if (!v) throw new Error(`Missing secret ${name}`);
   return v;
@@ -30,3 +30,11 @@ export const deps: Deps = {
   },
   now: () => new Date(),
 };
+
+/** The signed-in user's id from the request's Supabase access token, or null. */
+export async function userIdFromRequest(req: Request): Promise<string | null> {
+  const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  const { data, error } = await admin.auth.getUser(token);
+  return error ? null : (data.user?.id ?? null);
+}

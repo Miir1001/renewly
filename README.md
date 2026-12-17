@@ -37,12 +37,11 @@ npm run lint
 | Cancellation assistant: official links where known, "requested" and "cancelled" tracking | ✅ |
 | Free plan limit (5), Pro paywall and subscriptions through the App Store and Google Play | ✅ (needs RevenueCat: see below) |
 | JSON backup export/import, delete all data | ✅ |
-| Email-code sign-in, cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project: see below) |
+| Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
 
 ### Not built yet
 
-- **Apple and Google sign-in.** Email codes work everywhere today, including Expo Go. Apple and Google need native builds and provider setup.
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
 - **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
 
@@ -70,6 +69,36 @@ For production, set up a custom SMTP provider under Authentication → SMTP: Sup
 ### Security
 
 Row Level Security is on for every table: users can only read and write their own rows, can't transfer ownership, and can't hard-delete. Users can't write their own Pro entitlement. `supabase/tests/rls_test.sql` and `supabase/tests/pro_limit_test.sql` check this, along with the conflict rules, the free plan limit and account deletion, against real Postgres in CI.
+
+## Sign in with Apple and Google
+
+The sign-in screen offers **Sign in with Apple** on iOS and **Continue with Google** on iOS and Android, above the email code. Both use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. A button only shows when the build supports it: web keeps the email code, Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+
+Supabase links sign-ins with the same verified email to one account. Someone who chooses Apple's "Hide My Email" gets a relay address, so that's a separate account from their email sign-in.
+
+**Apple** (iOS):
+
+1. Apple Developer → Certificates, Identifiers & Profiles → Identifiers → `app.renewly`: turn on **Sign in with Apple**. The app config already sets the entitlement (`ios.usesAppleSignIn` in `app.config.ts`).
+2. Supabase → Authentication → Sign In / Providers → **Apple**: enable it and set **Client IDs** to `app.renewly`. Add `host.exp.Exponent` too to try it in Expo Go. Native sign-in needs no secret key there.
+3. **Account deletion.** Apple requires apps to revoke a user's Sign in with Apple tokens when they delete their account. When an Apple user deletes their account on iOS, Apple asks them to confirm, then the `apple-revoke` Edge Function revokes the tokens before the account goes. Set it up once:
+   - Apple Developer → Keys → **+** → Sign in with Apple, for the `app.renewly` App ID. Download the `.p8` file (only once) and note the **Key ID** and your **Team ID**.
+   - Set the secrets and deploy:
+     ```bash
+     supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_CLIENT_ID=app.renewly APPLE_PRIVATE_KEY="$(cat AuthKey_XXXXXXXXXX.p8)"
+     supabase functions deploy apple-revoke
+     ```
+   If revoking fails (Apple is down, or the function isn't deployed), the account is still deleted: the user's data never waits on Apple. Revoking needs Apple's sign-in sheet, so it happens only when the account is deleted from an iPhone or iPad. Anyone can also remove Renewly under Settings → Apple Account → Sign in with Apple.
+
+**Google** (iOS and Android):
+
+1. Google Cloud Console → APIs & Services → set up the **OAuth consent screen**, then create three **OAuth client IDs**:
+   - **Web application.** Its client id goes in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`; Google issues the ID tokens for it.
+   - **iOS**, bundle id `app.renewly`. Its client id goes in `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. `app.config.ts` turns it into the URL scheme the iOS app needs.
+   - **Android**, package `app.renewly`, with the SHA-1 fingerprint of each signing key: your debug or EAS key (`eas credentials`) and, for Play Store builds, the **app signing key** from Play Console → Setup → App signing. Nothing from it goes in the app; Google matches the signature.
+2. Supabase → Authentication → Sign In / Providers → **Google**: enable it. **Client IDs**: the web client id, then a comma, then the iOS client id. **Client secret**: the web client's secret. Turn on **Skip nonce checks**: Google's iOS SDK adds a nonce the app can't see.
+3. Build the app with the variables set (`npx expo run:ios`, `npx expo run:android` or `eas build`). Expo Go hides the Google button.
+
+Signing out also signs out of Google on the device, so the next sign-in shows the account picker.
 
 ## Pro subscriptions (RevenueCat)
 
@@ -139,8 +168,9 @@ src/
     (tabs)/            index (Home), subscriptions, calendar, insights, profile
     subscription/      edit (add/edit modal, with catalog picker), [id] (detail)
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
-    account.tsx        email-code sign-in
+    account.tsx        sign-in: Apple, Google, email code
     pro.tsx            paywall and Pro status
+  auth/                Sign in with Apple and Google, Apple token revocation (tested)
   components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow
   data/                service catalog, categories
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics
@@ -149,12 +179,11 @@ src/
   sync/                sync engine (pure, tested), Supabase client and row mapping
 supabase/
   migrations/          database schema with Row Level Security, free plan limit
-  functions/           Edge Functions (Deno): RevenueCat webhook, refresh-entitlement
+  functions/           Edge Functions (Deno): RevenueCat webhook, refresh-entitlement, apple-revoke
   tests/               RLS, conflict-rule and limit tests (plain Postgres, no Docker)
 ```
 
 ## Next steps
 
 1. Server-side reminder job (Supabase scheduled function + push) as a second layer next to local notifications.
-2. Sign in with Apple and Google.
-3. Receipt import with OCR and a user-confirmation step.
+2. Receipt import with OCR and a user-confirmation step.
