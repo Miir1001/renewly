@@ -1,0 +1,151 @@
+import { formatDate, todayISO } from '../lib/dates';
+import type { CustomerInfo, PurchasesError, PurchasesOffering, PurchasesPackage } from 'react-native-purchases';
+
+/** The entitlement that unlocks Pro, as named in the RevenueCat dashboard. */
+export const ENTITLEMENT_ID = 'pro';
+
+export interface ProStatus {
+  active: boolean;
+  /** False once the user has turned off auto-renew. */
+  willRenew: boolean;
+  /** ISO timestamp; null for lifetime access. */
+  expiresAt: string | null;
+  /** The store could not charge the last renewal (grace period or retry). */
+  billingIssue: boolean;
+  trial: boolean;
+  store: string | null;
+  sandbox: boolean;
+  managementURL: string | null;
+}
+
+export const NO_PRO: ProStatus = {
+  active: false,
+  willRenew: false,
+  expiresAt: null,
+  billingIssue: false,
+  trial: false,
+  store: null,
+  sandbox: false,
+  managementURL: null,
+};
+
+export function proStatus(info: Pick<CustomerInfo, 'entitlements' | 'managementURL'>): ProStatus {
+  const e = info.entitlements.active[ENTITLEMENT_ID];
+  if (!e) return { ...NO_PRO, managementURL: info.managementURL };
+  return {
+    active: true,
+    willRenew: e.willRenew,
+    expiresAt: e.expirationDate,
+    billingIssue: e.billingIssueDetectedAt != null,
+    trial: e.periodType === 'TRIAL',
+    store: e.store,
+    sandbox: e.isSandbox,
+    managementURL: info.managementURL,
+  };
+}
+
+/** One line about an active Pro subscription, e.g. "Renews on 17 December 2027." */
+export function describeStatus(s: ProStatus) {
+  if (!s.expiresAt) return 'Thanks for supporting Renewly.';
+  const day = formatDate(todayISO(new Date(s.expiresAt)), { day: 'numeric', month: 'long', year: 'numeric' });
+  if (s.trial) return s.willRenew ? `Your free trial ends on ${day}, then your plan starts.` : `Your free trial ends on ${day}.`;
+  return s.willRenew ? `Renews on ${day}.` : `Pro ends on ${day}. It won’t renew.`;
+}
+
+export interface PlanOption {
+  id: 'annual' | 'monthly';
+  pkg: PurchasesPackage;
+  title: string;
+  /** Localized store price with its period, e.g. "$19.99 / year". */
+  price: string;
+  note?: string;
+  badge?: string;
+  /** e.g. "1-week free trial", when the user is eligible for one. */
+  trial?: string;
+}
+
+/**
+ * The yearly and monthly plans of an offering, with prices exactly as the
+ * store localizes them. Never hard-code prices: they differ by country.
+ */
+export function planOptions(
+  offering: Pick<PurchasesOffering, 'annual' | 'monthly'> | null,
+  /** Whether the user can still get the product's free trial (Apple lists trials even to users who used one). */
+  trialEligible: (productId: string) => boolean = () => true,
+): PlanOption[] {
+  if (!offering) return [];
+  const plans: PlanOption[] = [];
+  const { annual, monthly } = offering;
+  if (annual) {
+    const p = annual.product;
+    const saving =
+      monthly && monthly.product.currencyCode === p.currencyCode && monthly.product.price > 0
+        ? Math.floor((1 - p.price / (monthly.product.price * 12)) * 100)
+        : 0;
+    plans.push({
+      id: 'annual',
+      pkg: annual,
+      title: 'Yearly',
+      price: `${p.priceString} / year`,
+      note: p.pricePerMonthString ? `≈ ${p.pricePerMonthString} / month` : undefined,
+      badge: saving >= 5 ? `Save ${saving}%` : undefined,
+      trial: trialEligible(p.identifier) ? describeTrial(annual) : undefined,
+    });
+  }
+  if (monthly) {
+    plans.push({
+      id: 'monthly',
+      pkg: monthly,
+      title: 'Monthly',
+      price: `${monthly.product.priceString} / month`,
+      trial: trialEligible(monthly.product.identifier) ? describeTrial(monthly) : undefined,
+    });
+  }
+  return plans;
+}
+
+const UNIT_NAMES: Record<string, string> = { DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' };
+
+/** "1-week free trial" for a free introductory offer; undefined for paid or no offers. */
+export function describeTrial(pkg: Pick<PurchasesPackage, 'product'>): string | undefined {
+  const intro = pkg.product.introPrice;
+  if (!intro || intro.price !== 0) return undefined;
+  const unit = UNIT_NAMES[intro.periodUnit];
+  if (!unit) return undefined;
+  const n = intro.periodNumberOfUnits * Math.max(1, intro.cycles);
+  // 7 days reads better as a week.
+  if (unit === 'day' && n % 7 === 0) return `${n / 7}-week free trial`;
+  return `${n}-${unit} free trial`;
+}
+
+const CODE = {
+  cancelled: '1',
+  storeProblem: '2',
+  notAllowed: '3',
+  alreadyPurchased: '6',
+  network: '10',
+  pending: '20',
+} as const;
+
+/**
+ * A message for a failed purchase or restore, or null when the user simply
+ * cancelled and nothing should be shown.
+ */
+export function describePurchaseError(err: unknown): string | null {
+  const e = err as Partial<PurchasesError> | null;
+  const code = e?.code != null ? String(e.code) : undefined;
+  if (code === CODE.cancelled || e?.userCancelled) return null;
+  switch (code) {
+    case CODE.pending:
+      return 'Your payment is pending approval. Pro unlocks as soon as the store confirms it.';
+    case CODE.network:
+      return 'Couldn’t reach the store. Check your connection and try again.';
+    case CODE.alreadyPurchased:
+      return 'This account already has Pro. Tap “Restore purchases” to unlock it here.';
+    case CODE.notAllowed:
+      return 'Purchases aren’t allowed on this device. Check Screen Time or parental controls.';
+    case CODE.storeProblem:
+      return 'The store had a problem processing this. Please try again in a moment.';
+  }
+  return e?.message || 'Something went wrong. Please try again.';
+}

@@ -319,7 +319,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSync((s) =>
       s.userId ? { ...s, dirtyIds: [], tombstones: [...s.tombstones, ...ids.map((id) => ({ id, deletedAt: now }))] } : s,
     );
-    if (!latest.current.sync.userId) setPrefs(DEFAULT_PREFERENCES);
+    // Pro belongs to the store account, not to this data, so it survives a reset.
+    if (!latest.current.sync.userId) setPrefs({ ...DEFAULT_PREFERENCES, pro: latest.current.preferences.pro });
   }, []);
 
   /** Removes all local data, e.g. after signing out (the account keeps its copy). */

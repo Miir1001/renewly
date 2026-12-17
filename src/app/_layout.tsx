@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '../components/theme';
+import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
 
 function RootStack() {
@@ -45,7 +46,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <RootStack />
+        <ProProvider>
+          <RootStack />
+        </ProProvider>
       </StoreProvider>
     </SafeAreaProvider>
   );

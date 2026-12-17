@@ -9,6 +9,8 @@ import { requestNotificationPermission } from '../../lib/notifications';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
 import { CURRENCIES } from '../../lib/money';
 import { formatSyncTime } from '../../lib/dates';
+import { describeStatus } from '../../pro/plans';
+import { usePro } from '../../pro/ProProvider';
 import { isSyncConfigured } from '../../sync/supabase';
 import { useStore } from '../../state/store';
 
@@ -26,6 +28,7 @@ function confirm(title: string, message: string, onOk: () => void) {
 export default function Profile() {
   const { c } = useTheme();
   const { preferences, setPreferences, exportData, importData, reset, subscriptions, account, syncStatus, pendingChanges, syncNow, signOut, deleteAccount } = useStore();
+  const pro = usePro();
   const [showCurrencies, setShowCurrencies] = useState(false);
   const [importText, setImportText] = useState('');
   const [showImport, setShowImport] = useState(false);
@@ -49,10 +52,62 @@ export default function Profile() {
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="headline">{preferences.name || 'Your Renewly'}</Text>
-          {preferences.pro ? <Badge label="PRO" tone="success" /> : <Badge label="FREE" tone="neutral" />}
+          {pro.status.active ? <Badge label="PRO" tone="success" /> : <Badge label="FREE" tone="neutral" />}
         </View>
-        {!preferences.pro ? <Button title="Upgrade" kind="secondary" onPress={() => router.push('/pro')} /> : null}
+        {!pro.status.active ? <Button title="Upgrade" kind="secondary" onPress={() => router.push('/pro')} /> : null}
       </Card>
+
+      {pro.available ? (
+        <>
+          <SectionHeader title="Renewly Pro" />
+          <Card padded={false}>
+            {pro.status.active ? (
+              <>
+                <Row
+                  title={pro.status.billingIssue ? 'Payment problem' : 'Pro is active'}
+                  subtitle={
+                    pro.status.billingIssue
+                      ? 'The store couldn’t renew your subscription. Update your payment method to keep Pro.'
+                      : describeStatus(pro.status)
+                  }
+                  left={
+                    <Ionicons
+                      name={pro.status.billingIssue ? 'alert-circle-outline' : 'star-outline'}
+                      size={22}
+                      color={pro.status.billingIssue ? c.warning : c.accent}
+                    />
+                  }
+                  chevron
+                  onPress={() => router.push('/pro')}
+                />
+                <Divider inset={50} />
+                <Row
+                  title="Manage subscription"
+                  left={<Ionicons name="card-outline" size={20} color={c.accent} />}
+                  onPress={() => pro.manage()}
+                />
+              </>
+            ) : (
+              <Row
+                title="Restore purchases"
+                subtitle="Already subscribed on another device? Unlock Pro here."
+                left={<Ionicons name="refresh-outline" size={20} color={c.accent} />}
+                onPress={async () => {
+                  const res = await pro.restore();
+                  const title = res.ok ? (res.active ? 'Pro restored' : 'Nothing to restore') : 'Couldn’t restore';
+                  const msg = res.ok
+                    ? res.active
+                      ? 'Renewly Pro is unlocked on this device.'
+                      : 'No Renewly Pro subscription was found for this store account.'
+                    : (res.message ?? 'Please try again.');
+                  if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
+                  else Alert.alert(title, msg);
+                }}
+              />
+            )}
+          </Card>
+        </>
+      ) : null}
 
       <Field
         label="Name (optional)"
@@ -231,8 +286,13 @@ export default function Profile() {
               destructive
               left={<Ionicons name="person-remove-outline" size={20} color={c.error} />}
               onPress={() =>
-                confirm('Delete your account?', 'Your account and all synced data are deleted permanently. This cannot be undone.', () =>
-                  deleteAccount().catch((e) => Alert.alert('Could not delete account', e instanceof Error ? e.message : String(e))),
+                confirm(
+                  'Delete your account?',
+                  `Your account and all synced data are deleted permanently. This cannot be undone.${
+                    pro.status.active ? ' Deleting your account doesn’t cancel Renewly Pro: cancel it in your store account settings.' : ''
+                  }`,
+                  () =>
+                    deleteAccount().catch((e) => Alert.alert('Could not delete account', e instanceof Error ? e.message : String(e))),
                 )
               }
             />
