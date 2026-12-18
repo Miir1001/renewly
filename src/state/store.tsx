@@ -8,7 +8,7 @@ import { revokeAppleSignIn, signOutOfProviders, usesAppleSignIn } from '../auth/
 import { anchorDayOf, rollForward } from '../lib/billing';
 import { todayISO } from '../lib/dates';
 import { syncReminders } from '../lib/notifications';
-import { FREE_SUBSCRIPTION_LIMIT, type Preferences, type Subscription } from '../lib/types';
+import { type AppearancePreference, FREE_SUBSCRIPTION_LIMIT, type Preferences, type Subscription } from '../lib/types';
 import { type LocalState, linkAccount, runSync } from '../sync/engine';
 import { SYNCED_PREFERENCE_KEYS } from '../sync/mapping';
 import { supabase, supabaseRemote } from '../sync/supabase';
@@ -301,7 +301,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const imported = normalise(migrateIds(state.subscriptions), todayISO()).map((s) => ({ ...s, updatedAt: now }));
     const removed = latest.current.subscriptions.filter((s) => !imported.some((i) => i.id === s.id));
     setSubscriptions(imported);
-    setPrefs((cur) => ({ ...DEFAULT_PREFERENCES, ...state.preferences, onboarded: true, pro: cur.pro }));
+    setPrefs((cur) => ({ ...DEFAULT_PREFERENCES, ...state.preferences, onboarded: true, pro: cur.pro, appearance: cur.appearance }));
     setSync((s) =>
       s.userId
         ? {
@@ -323,14 +323,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSync((s) =>
       s.userId ? { ...s, dirtyIds: [], tombstones: [...s.tombstones, ...ids.map((id) => ({ id, deletedAt: now }))] } : s,
     );
-    // Pro belongs to the store account, not to this data, so it survives a reset.
-    if (!latest.current.sync.userId) setPrefs({ ...DEFAULT_PREFERENCES, pro: latest.current.preferences.pro });
+    // Pro belongs to the store account and the look to this device, not to this data, so both survive a reset.
+    if (!latest.current.sync.userId)
+      setPrefs({ ...DEFAULT_PREFERENCES, pro: latest.current.preferences.pro, appearance: latest.current.preferences.appearance });
   }, []);
 
   /** Removes all local data, e.g. after signing out (the account keeps its copy). */
   const clearDevice = useCallback(() => {
     setSubscriptions([]);
-    setPrefs(DEFAULT_PREFERENCES);
+    // The light/dark choice belongs to the device, so it stays after signing out.
+    setPrefs({ ...DEFAULT_PREFERENCES, appearance: latest.current.preferences.appearance });
     setSync(EMPTY_SYNC_STATE);
     setSyncError(null);
     setHeldBack([]);
@@ -511,6 +513,11 @@ export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error('useStore must be used inside StoreProvider');
   return ctx;
+}
+
+/** The light/dark choice; 'system' outside the store (e.g. in tests). */
+export function useAppearance(): AppearancePreference {
+  return useContext(StoreContext)?.preferences.appearance ?? 'system';
 }
 
 export function useSubscription(id: string | undefined) {

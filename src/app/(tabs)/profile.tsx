@@ -4,12 +4,12 @@ import React, { useState } from 'react';
 import { Alert, Platform, Share, Switch, View } from 'react-native';
 
 import { space, useTheme } from '../../components/theme';
-import { Badge, Card, Chip, Divider, Field, LargeTitle, Row, Screen, SectionHeader, Text, Button } from '../../components/ui';
+import { Badge, Card, Chip, Divider, Field, LargeTitle, Row, Screen, SectionHeader, Segmented, Text, Button } from '../../components/ui';
 import { requestNotificationPermission } from '../../lib/notifications';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
 import { CURRENCIES } from '../../lib/money';
 import { formatSyncTime } from '../../lib/dates';
-import { FREE_SUBSCRIPTION_LIMIT } from '../../lib/types';
+import { type AppearancePreference, FREE_SUBSCRIPTION_LIMIT } from '../../lib/types';
 import { describeStatus } from '../../pro/plans';
 import { usePro } from '../../pro/ProProvider';
 import { isSyncConfigured } from '../../sync/supabase';
@@ -188,6 +188,22 @@ export default function Profile() {
 
       <SectionHeader title="Preferences" />
       <Card padded={false}>
+        <View style={{ padding: space.lg, gap: space.sm }}>
+          <Text variant="body">Appearance</Text>
+          <Segmented<AppearancePreference>
+            options={[
+              { value: 'system', label: 'System' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+            value={preferences.appearance ?? 'system'}
+            onChange={(appearance) => setPreferences({ appearance })}
+          />
+          <Text variant="footnote" muted>
+            {(preferences.appearance ?? 'system') === 'system' ? 'Follows your phone’s light or dark setting.' : 'Always uses this look, whatever your phone is set to.'}
+          </Text>
+        </View>
+        <Divider />
         <Row
           title="Reporting currency"
           subtitle="Totals are shown in this currency. Other currencies are listed separately, not converted."

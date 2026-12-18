@@ -1,5 +1,7 @@
 import { useColorScheme } from 'react-native';
 
+import { useAppearance } from '../state/store';
+
 const light = {
   background: '#FFFFFF',
   surface: '#F5F6F8',
@@ -55,7 +57,8 @@ export const type = {
 };
 
 export function useTheme() {
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
+  const system = useColorScheme();
+  const choice = useAppearance();
+  const isDark = choice === 'system' ? system === 'dark' : choice === 'dark';
   return { c: isDark ? dark : light, isDark };
 }
