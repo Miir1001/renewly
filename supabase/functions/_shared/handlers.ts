@@ -1,12 +1,22 @@
 // Request handlers with their outside world passed in, so they can be tested
 // without RevenueCat or a database. The index.ts files wire in the real ones.
-import { entitlementFromSubscriber, isAuthorized, isCurrent, userIdsFromEvent, type EntitlementRow } from './entitlement.ts';
+import {
+  entitlementFromSubscriber,
+  isAuthorized,
+  isCurrent,
+  purchaseEventFromWebhook,
+  userIdsFromEvent,
+  type EntitlementRow,
+  type PurchaseEventRow,
+} from './entitlement.ts';
 
 export interface Deps {
   /** RevenueCat GET /v1/subscribers/{id}. Throws if RevenueCat can't answer. */
   fetchSubscriber(userId: string): Promise<unknown>;
   /** Upserts the row. Ignores users that no longer exist. */
   saveEntitlement(row: EntitlementRow): Promise<void>;
+  /** Stores a webhook event once; a repeat with the same id is ignored. */
+  saveEvent(row: PurchaseEventRow): Promise<void>;
   now(): Date;
 }
 
@@ -22,8 +32,9 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 /**
  * RevenueCat webhook. Events can arrive late, twice or out of order, so the
- * event body is only used to find the users: their state is always re-read
- * from RevenueCat. A 5xx makes RevenueCat retry.
+ * event body is only used to find the users and as history (stored once per
+ * event id): their state is always re-read from RevenueCat. A 5xx makes
+ * RevenueCat retry.
  */
 export async function handleWebhook(req: Request, deps: Deps & { secret: string | undefined }): Promise<Response> {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -36,6 +47,8 @@ export async function handleWebhook(req: Request, deps: Deps & { secret: string 
   }
   const ids = userIdsFromEvent(body);
   try {
+    const event = purchaseEventFromWebhook(body, ids[0] ?? null, deps.now());
+    if (event) await deps.saveEvent(event);
     for (const id of ids) await refreshUser(deps, id);
   } catch (e) {
     console.error('revenuecat-webhook: refresh failed', e);

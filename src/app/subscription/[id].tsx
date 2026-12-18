@@ -11,6 +11,7 @@ import { annualEquivalent, describeCycle, monthlyEquivalent, occurrencesBetween 
 import { addDays, daysBetween, formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
+import { openPaywall } from '../../lib/nav';
 import { useStore, useSubscription } from '../../state/store';
 
 function confirm(title: string, message: string, ok: string, onOk: () => void) {
@@ -213,7 +214,7 @@ export default function SubscriptionDetail() {
               icon="play"
               kind="secondary"
               // A cancelled subscription counts towards the free plan again once reactivated.
-              onPress={() => (sub.status === 'cancelled' && !canAddMore ? router.push('/pro') : setStatus(sub.id, 'active'))}
+              onPress={() => (sub.status === 'cancelled' && !canAddMore ? openPaywall('unlimited_subscriptions') : setStatus(sub.id, 'active'))}
             />
           )}
           <Button

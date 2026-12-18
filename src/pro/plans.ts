@@ -1,8 +1,11 @@
 import { formatDate, todayISO } from '../lib/dates';
 import type { CustomerInfo, PurchasesError, PurchasesOffering, PurchasesPackage } from 'react-native-purchases';
 
-/** The entitlement that unlocks Pro, as named in the RevenueCat dashboard. */
-export const ENTITLEMENT_ID = 'pro';
+/**
+ * The entitlement that unlocks Pro, as named in the RevenueCat dashboard.
+ * Both products (renewly_pro_monthly, renewly_pro_annual) are attached to it.
+ */
+export const ENTITLEMENT_ID = 'pro_access';
 
 export interface ProStatus {
   active: boolean;
@@ -60,8 +63,29 @@ export interface PlanOption {
   price: string;
   note?: string;
   badge?: string;
-  /** e.g. "1-week free trial", when the user is eligible for one. */
+  /** e.g. "7-day free trial", when the user is eligible for one. */
   trial?: string;
+}
+
+/** The plan card's tag: "7 days free" for a trial, else the saving (e.g. "Save 44%"). */
+export function planTag(plan: Pick<PlanOption, 'trial' | 'badge'>): string | undefined {
+  const m = plan.trial?.match(/^(\d+)-(day|month|year) free trial$/);
+  if (!m) return plan.badge;
+  const n = Number(m[1]);
+  return `${n} ${m[2]}${n === 1 ? '' : 's'} free`;
+}
+
+/** The renewal terms shown on the plan card, in full, next to the price. */
+export function planTerms(plan: Pick<PlanOption, 'id' | 'trial' | 'price' | 'note'>): string {
+  const price = plan.price.replace(' / ', '/');
+  if (plan.trial) return `After your ${plan.trial.replace(' free trial', '')} trial, automatically renews at ${price} unless cancelled.`;
+  if (plan.id === 'annual') return plan.note ? `${plan.note}, billed annually.` : 'Billed annually.';
+  return 'Billed monthly. No free trial.';
+}
+
+/** "Start your 7-day free trial", or "Subscribe for $2.99 / month". */
+export function ctaTitle(plan: Pick<PlanOption, 'trial' | 'price'>): string {
+  return plan.trial ? `Start your ${plan.trial}` : `Subscribe for ${plan.price}`;
 }
 
 /**
@@ -85,7 +109,7 @@ export function planOptions(
     plans.push({
       id: 'annual',
       pkg: annual,
-      title: 'Yearly',
+      title: 'Annual',
       price: `${p.priceString} / year`,
       note: p.pricePerMonthString ? `≈ ${p.pricePerMonthString} / month` : undefined,
       badge: saving >= 5 ? `Save ${saving}%` : undefined,
@@ -98,6 +122,7 @@ export function planOptions(
       pkg: monthly,
       title: 'Monthly',
       price: `${monthly.product.priceString} / month`,
+      note: 'Billed monthly',
       trial: trialEligible(monthly.product.identifier) ? describeTrial(monthly) : undefined,
     });
   }
@@ -106,15 +131,15 @@ export function planOptions(
 
 const UNIT_NAMES: Record<string, string> = { DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' };
 
-/** "1-week free trial" for a free introductory offer; undefined for paid or no offers. */
+/** "7-day free trial" for a free introductory offer; undefined for paid or no offers. */
 export function describeTrial(pkg: Pick<PurchasesPackage, 'product'>): string | undefined {
   const intro = pkg.product.introPrice;
   if (!intro || intro.price !== 0) return undefined;
   const unit = UNIT_NAMES[intro.periodUnit];
   if (!unit) return undefined;
   const n = intro.periodNumberOfUnits * Math.max(1, intro.cycles);
-  // 7 days reads better as a week.
-  if (unit === 'day' && n % 7 === 0) return `${n / 7}-week free trial`;
+  // Stores may model a 7-day trial as one week; say it in days, as the paywall copy does.
+  if (unit === 'week') return `${n * 7}-day free trial`;
   return `${n}-${unit} free trial`;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 
 import { revenueCatKey } from './config';
-import { describePurchaseError, describeStatus, describeTrial, NO_PRO, planOptions, proStatus } from './plans';
+import { ctaTitle, describePurchaseError, describeStatus, describeTrial, NO_PRO, planOptions, planTag, planTerms, proStatus } from './plans';
 
 type Intro = { price: number; periodUnit: string; periodNumberOfUnits: number; cycles: number };
 
@@ -25,15 +25,15 @@ const monthly = pkg('$rc_monthly', 2.99, '$2.99');
 const week = { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 1, cycles: 1 };
 
 function info(pro?: Record<string, unknown>, managementURL: string | null = null) {
-  return { entitlements: { active: pro ? { pro } : {}, all: {} }, managementURL } as unknown as CustomerInfo;
+  return { entitlements: { active: pro ? { pro_access: pro } : {}, all: {} }, managementURL } as unknown as CustomerInfo;
 }
 
 describe('planOptions', () => {
-  it('lists yearly then monthly with store prices', () => {
+  it('lists annual then monthly with store prices', () => {
     const plans = planOptions({ annual, monthly });
     expect(plans.map((p) => [p.id, p.price, p.note])).toEqual([
       ['annual', '$19.99 / year', '≈ $1.67 / month'],
-      ['monthly', '$2.99 / month', undefined],
+      ['monthly', '$2.99 / month', 'Billed monthly'],
     ]);
   });
 
@@ -55,9 +55,16 @@ describe('planOptions', () => {
 
   it('offers a free trial only to eligible users', () => {
     const trialAnnual = pkg('$rc_annual', 19.99, '$19.99', { intro: week });
-    expect(planOptions({ annual: trialAnnual, monthly })[0].trial).toBe('1-week free trial');
+    expect(planOptions({ annual: trialAnnual, monthly })[0].trial).toBe('7-day free trial');
     expect(planOptions({ annual: trialAnnual, monthly }, () => false)[0].trial).toBeUndefined();
-    expect(planOptions({ annual: trialAnnual, monthly }, (id) => id === 'renewly_pro_$rc_annual')[0].trial).toBe('1-week free trial');
+    expect(planOptions({ annual: trialAnnual, monthly }, (id) => id === 'renewly_pro_$rc_annual')[0].trial).toBe('7-day free trial');
+  });
+});
+
+describe('proStatus', () => {
+  it('reads only the pro_access entitlement', () => {
+    const old = { entitlements: { active: { pro: { willRenew: true } }, all: {} }, managementURL: null } as unknown as CustomerInfo;
+    expect(proStatus(old).active).toBe(false);
   });
 });
 
@@ -65,7 +72,8 @@ describe('describeTrial', () => {
   const withIntro = (intro: Intro) => pkg('x', 1, '$1', { intro });
   it('names free trials by their length', () => {
     expect(describeTrial(withIntro({ ...week, periodUnit: 'DAY', periodNumberOfUnits: 3 }))).toBe('3-day free trial');
-    expect(describeTrial(withIntro({ ...week, periodUnit: 'DAY', periodNumberOfUnits: 14 }))).toBe('2-week free trial');
+    expect(describeTrial(withIntro({ ...week, periodUnit: 'DAY', periodNumberOfUnits: 14 }))).toBe('14-day free trial');
+    expect(describeTrial(withIntro({ ...week, periodNumberOfUnits: 2 }))).toBe('14-day free trial');
     expect(describeTrial(withIntro({ ...week, periodUnit: 'MONTH' }))).toBe('1-month free trial');
   });
   it('ignores paid introductory prices and products without one', () => {
@@ -134,5 +142,40 @@ describe('revenueCatKey', () => {
   it('is off without a usable key', () => {
     expect(revenueCatKey({ os: 'web', nativeModule: false, iosKey: 'appl_x' })).toBeNull();
     expect(revenueCatKey({ os: 'ios', nativeModule: true, iosKey: '  ', testKey: '' })).toBeNull();
+  });
+});
+
+describe('plan card wording', () => {
+  const trialAnnual = pkg('$rc_annual', 19.99, '$19.99', {
+    intro: week,
+    perMonth: '$1.67',
+  });
+  const [annualPlan, monthlyPlan] = planOptions({
+    annual: trialAnnual,
+    monthly,
+  });
+
+  it('shows the trial length and the full renewal price before purchase', () => {
+    expect(planTag(annualPlan)).toBe('7 days free');
+    expect(planTerms(annualPlan)).toBe('After your 7-day trial, automatically renews at $19.99/year unless cancelled.');
+    expect(ctaTitle(annualPlan)).toBe('Start your 7-day free trial');
+  });
+
+  it('says plainly that monthly has no trial', () => {
+    expect(planTag(monthlyPlan)).toBeUndefined();
+    expect(planTerms(monthlyPlan)).toBe('Billed monthly. No free trial.');
+    expect(ctaTitle(monthlyPlan)).toBe('Subscribe for $2.99 / month');
+  });
+
+  it('falls back to the saving and annual billing for users who already had a trial', () => {
+    const [noTrial] = planOptions({ annual: trialAnnual, monthly }, () => false);
+    expect(planTag(noTrial)).toBe('Save 44%');
+    expect(planTerms(noTrial)).toBe('≈ $1.67 / month, billed annually.');
+    expect(ctaTitle(noTrial)).toBe('Subscribe for $19.99 / year');
+  });
+
+  it('pluralises other trial lengths', () => {
+    expect(planTag({ trial: '1-month free trial' })).toBe('1 month free');
+    expect(planTag({ trial: '14-day free trial' })).toBe('14 days free');
   });
 });

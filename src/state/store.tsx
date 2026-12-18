@@ -9,6 +9,7 @@ import { anchorDayOf, rollForward } from '../lib/billing';
 import { todayISO } from '../lib/dates';
 import { syncReminders } from '../lib/notifications';
 import { FREE_SUBSCRIPTION_LIMIT, type Preferences, type Subscription } from '../lib/types';
+import { canAddSubscription } from '../pro/features';
 import { type LocalState, linkAccount, runSync } from '../sync/engine';
 import { SYNCED_PREFERENCE_KEYS } from '../sync/mapping';
 import { supabase, supabaseRemote } from '../sync/supabase';
@@ -185,7 +186,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const countsTowardLimit = subscriptions.filter((s) => s.status !== 'cancelled').length;
-  const canAddMore = preferences.pro || countsTowardLimit < FREE_SUBSCRIPTION_LIMIT;
+  const canAddMore = canAddSubscription({ proActive: preferences.pro, subscriptionCount: countsTowardLimit });
 
   const add = useCallback(
     (input: SubscriptionInput) => {

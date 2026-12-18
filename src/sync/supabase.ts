@@ -85,3 +85,23 @@ export async function refreshServerEntitlement(): Promise<boolean> {
   if (error) throw error;
   return !!data?.pro;
 }
+
+export type PaywallAction = 'view' | 'purchase_start' | 'purchase_success' | 'purchase_cancel' | 'purchase_error' | 'restore_success' | 'close';
+
+/**
+ * Records a paywall step for the conversion funnel (public.paywall_events).
+ * Only for signed-in users; never throws and never delays the paywall.
+ */
+export function logPaywallEvent(event: { trigger: string; action: PaywallAction; plan?: 'annual' | 'monthly'; variant?: string }) {
+  const client = supabase;
+  if (!client) return;
+  void (async () => {
+    try {
+      const { data } = await client.auth.getSession();
+      if (!data.session) return;
+      await client.from('paywall_events').insert({ trigger: event.trigger, action: event.action, plan: event.plan ?? null, variant: event.variant ?? null });
+    } catch {
+      // Analytics must never get in the way of a purchase.
+    }
+  })();
+}

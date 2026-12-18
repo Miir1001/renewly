@@ -102,14 +102,14 @@ Signing out also signs out of Google on the device, so the next sign-in shows th
 
 ## Pro subscriptions (RevenueCat)
 
-Pro is sold as an auto-renewing subscription, yearly ($19.99) or monthly ($2.99), through the App Store and Google Play, managed by [RevenueCat](https://www.revenuecat.com). Without a RevenueCat key, release builds say Pro is available in the iPhone and Android apps; development builds show a "Preview Pro" button that unlocks Pro locally.
+Pro is sold as an auto-renewing subscription, annual ($19.99, with a 7-day free trial for eligible users) or monthly ($2.99, no trial), with identical features, through the App Store and Google Play, managed by [RevenueCat](https://www.revenuecat.com). Without a RevenueCat key, release builds say Pro is available in the iPhone and Android apps; development builds show a "Preview Pro" button that unlocks Pro locally.
 
 **Setup**
 
-1. In App Store Connect and Google Play Console, create two auto-renewable subscriptions in one subscription group, e.g. `renewly_pro_yearly` ($19.99) and `renewly_pro_monthly` ($2.99). An introductory free trial is optional: the paywall shows it ("Start 1-week free trial") only to users who are still eligible.
+1. In App Store Connect and Google Play Console, create two auto-renewable subscriptions in one subscription group: `renewly_pro_annual` ($19.99/year) and `renewly_pro_monthly` ($2.99/month). Give the **annual** one a 7-day free introductory offer (App Store: introductory offer, free, 1 week; Play: a free-trial offer on the base plan). The monthly one has no trial. The stores decide who is still eligible; the paywall shows the trial ("Start your 7-day free trial") only to them.
 2. In RevenueCat, create a project with an iOS and an Android app and connect them to the stores (App Store Connect API key with in-app purchase access; Google Play service account).
-3. Create an **entitlement** with the identifier `pro` and attach both products.
-4. Make the **current offering** contain the yearly product as the **Annual** package and the monthly product as the **Monthly** package. Prices on the paywall come from the store, localized, so they always match what the user pays.
+3. Create an **entitlement** with the identifier `pro_access` and attach both products. (Earlier builds used `pro`; the app and server now read only `pro_access`.)
+4. Make the **current offering** (`default`) contain the annual product as the **Annual** package and the monthly product as the **Monthly** package. Prices on the paywall come from the store, localized, so they always match what the user pays.
 5. Put the public SDK keys in `.env`: `EXPO_PUBLIC_REVENUECAT_IOS_KEY` (`appl_…`) and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` (`goog_…`).
 6. Set `EXPO_PUBLIC_TERMS_URL` and `EXPO_PUBLIC_PRIVACY_URL`. Apple requires links to both on the paywall, and they are shown only when set.
 
@@ -117,10 +117,12 @@ Real purchases need a native build, because Expo Go doesn't include RevenueCat's
 
 **How it works**
 
-- **The store is the source of truth.** The app reads the `pro` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
+- **The store is the source of truth.** The app reads the `pro_access` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
 - **Pro follows the Renewly account.** When the user signs in, RevenueCat's user becomes their Supabase user id, so a purchase made on one device unlocks Pro on their other devices. A purchase made before signing in normally carries over to the account on sign-in; if it doesn't, "Restore purchases" moves it, following the project's *transfer behavior* setting in RevenueCat. Signing out returns RevenueCat to an anonymous user.
 - **Restore purchases** is on the paywall and in Profile, for reinstalls and new devices without an account.
 - **Manage subscription** opens the store's subscription settings. Deleting a Renewly account doesn't cancel a store subscription, and the confirmation says so.
+- **The paywall** opens from the feature the user tried to use (`openPaywall('spending_forecast')` in `src/lib/nav.ts`) and its headline speaks to that feature (`paywallCopy` in `src/pro/features.ts`). Annual is preselected; each plan card shows its full price and renewal terms ("After your 7-day trial, automatically renews at $19.99/year unless cancelled.", "Billed monthly. No free trial."), with Restore purchases, Terms of Use and Privacy Policy below. Features that aren't built yet are listed with a "Soon" badge.
+- **What Pro unlocks** is decided in one place, `src/pro/features.ts` (`FEATURE_ACCESS`, `canUseFeature`, `canAddSubscription`). Screens use `useFeatureAccess()`. Today that gates: more than 5 subscriptions, the 3/6/12-month forecast and monthly chart, spending by category and most expensive, and price-change alerts in Insights. The monthly overview, calendar, reminders, trial alerts and backup export stay free.
 - **Errors**: cancelling a purchase shows nothing. A pending payment (e.g. Ask to Buy), a network problem, or a product already owned each get a specific message.
 
 ### The free plan limit on the server
@@ -129,7 +131,7 @@ With cloud sync on, the database enforces the free plan's 5 active subscriptions
 
 **Setup** (Supabase CLI, after `supabase link`):
 
-1. Apply the migrations: `supabase db push` (adds `supabase/migrations/20261217000000_pro_limit.sql`).
+1. Apply the migrations: `supabase db push` (adds `20261217000000_pro_limit.sql` and `20261218000000_monetization.sql`).
 2. Set the function secrets. The RevenueCat **secret** API key (`sk_…`, from Project settings → API keys) never goes in the app. The webhook secret is any long random string you choose:
    ```bash
    supabase secrets set REVENUECAT_SECRET_KEY=sk_... REVENUECAT_WEBHOOK_SECRET=$(openssl rand -hex 32)
@@ -143,11 +145,33 @@ With cloud sync on, the database enforces the free plan's 5 active subscriptions
 
 **How it works**
 
-- `entitlements` holds each user's `pro` entitlement as RevenueCat reports it. Only the functions can write it (with the service role); users can read their own row and nothing else.
-- **The webhook** fires on purchases, renewals, cancellations, refunds, expirations and transfers. Events can come late, twice or out of order, so it uses the event only to find the users, then re-reads their current state from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
+- `entitlements` holds each user's `pro_access` entitlement as RevenueCat reports it, including whether it's a trial, will renew, or has a billing problem (`entitlement_status()` turns that into none, trial, active, grace, cancelled or expired). Only the functions can write it (with the service role); users can read their own row and nothing else.
+- **The webhook** fires on purchases, trial starts and conversions, renewals, cancellations, refunds, expirations, billing issues, product changes and transfers. Each event is stored once in `purchase_events` (keyed by RevenueCat's event id, so a retried delivery isn't stored twice). Events can come late, twice or out of order, so the user's Pro state isn't taken from the event: it is re-read from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
 - **`refresh-entitlement`** lets the signed-in app ask for the same re-read straight after a purchase, so the server knows about Pro before the webhook arrives. The app also calls it at launch, which repairs a webhook that never arrived.
 - **The limit** (`subscriptions_free_limit` trigger) only blocks writes that add an active or paused subscription: a new one, or reactivating a cancelled one. Edits, pauses, cancellations and deletions always go through, so someone whose Pro has lapsed keeps full use of the subscriptions they have. Expiry is checked against the clock, with the store's billing grace period honoured, so Pro lapses on time even if a webhook is lost.
 - **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Profile says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
+
+### Usage allowances and paywall analytics
+
+Expensive Pro features are metered by the database, not the app, so a modified app can't use more:
+
+| Feature | Free | Pro, per calendar month (UTC) |
+| --- | --- | --- |
+| AI Subscription Advisor (`ai_advisor`) | 0 | 30 |
+| Receipt scanning (`receipt_scanner`) | 0 | 10 |
+| Monthly reports (`financial_reports`) | 0 | 4 |
+
+- The Edge Function that does the work calls `select consume_feature('ai_advisor')` **with the user's token** before it starts. It returns how many uses are left, or fails with `RNW02` (needs Pro) or `RNW03` (this month's allowance is used up), counting nothing. It's one statement, so two requests at once can't both slip past the limit.
+- `feature_usage_summary()` returns used, allowance and reset date per feature, for a usage screen.
+- Allowances live in `feature_allowance()`; keep `PRO_LIMITS` in `src/pro/features.ts` in step.
+- `paywall_events` records the funnel for signed-in users: which feature opened the paywall, views, purchase starts, successes, cancellations, errors, restores and closes, with the plan and an optional experiment `variant`. The app can only add its own rows; reading them needs the service role, e.g. for conversion by trigger:
+  ```sql
+  select trigger,
+         count(*) filter (where action = 'view') as views,
+         count(*) filter (where action = 'purchase_success') as purchases
+  from paywall_events group by trigger order by views desc;
+  ```
+- Trial starts and conversions come from `purchase_events` (`INITIAL_PURCHASE` with `period_type = 'trial'`, then `RENEWAL`).
 
 ## How the money and dates work
 
