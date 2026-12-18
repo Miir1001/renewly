@@ -5,6 +5,7 @@ import Purchases, { INTRO_ELIGIBILITY_STATUS, type CustomerInfo, type PurchasesO
 import { useStore } from '../state/store';
 import { refreshServerEntitlement } from '../sync/supabase';
 import { revenueCatKey } from './config';
+import { canUseFeature, type RenewlyFeature } from './features';
 import { describePurchaseError, NO_PRO, planOptions, proStatus, type PlanOption, type ProStatus } from './plans';
 
 const config = revenueCatKey({
@@ -224,4 +225,10 @@ export function usePro() {
   const ctx = useContext(ProContext);
   if (!ctx) throw new Error('usePro must be used inside ProProvider');
   return ctx;
+}
+
+/** Whether a feature is unlocked for this user. For the interface only; the server enforces it too. */
+export function useFeatureAccess(): (feature: RenewlyFeature) => boolean {
+  const active = usePro().status.active;
+  return useCallback((feature: RenewlyFeature) => canUseFeature(feature, { proActive: active }), [active]);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { buildInsights, primaryTotals, upcomingPayments } from './analytics';
+import { buildInsights, forecast, primaryTotals, upcomingPayments } from './analytics';
 import { buildICS } from './ics';
 import { planReminders } from './reminders';
 import type { Subscription } from './types';
@@ -106,5 +106,25 @@ describe('calendar export', () => {
     expect(ics).toContain('DTSTART;VALUE=DATE:20270330');
     expect(ics).toContain('RRULE:FREQ=YEARLY;INTERVAL=1');
     expect(ics).not.toContain('Old gym');
+  });
+});
+
+describe('forecast', () => {
+  it('adds up every scheduled charge in the next 3 months, annual renewals included', () => {
+    const f = forecast(subs, 'USD', TODAY, 3);
+    // Netflix, Disney+, Max and Adobe three times each; iCloud+ once (yearly, on 30 March).
+    expect(f.total).toBe(3 * (1549 + 1399 + 999 + 2299) + 3588);
+    expect(f.annualRenewals).toBe(1);
+    expect(f.others).toEqual([{ currency: 'EUR', total: 3 * 1099 }]);
+  });
+
+  it('covers a whole year without counting the next year’s renewal', () => {
+    const f = forecast(subs, 'USD', TODAY, 12);
+    expect(f.total).toBe(12 * (1549 + 1399 + 999 + 2299) + 3588);
+    expect(f.annualRenewals).toBe(1);
+  });
+
+  it('is empty without active subscriptions', () => {
+    expect(forecast([], 'USD', TODAY, 6)).toEqual({ months: 6, total: 0, annualRenewals: 0, others: [] });
   });
 });

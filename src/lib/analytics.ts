@@ -1,6 +1,6 @@
 import { getCategory } from '../data/categories';
 import { annualEquivalent, monthlyEquivalent, occurrencesBetween } from './billing';
-import { addDays, compareISO, daysBetween, type ISODate } from './dates';
+import { addDays, addMonths, compareISO, daysBetween, type ISODate } from './dates';
 import { type CurrencyCode, formatMoney } from './money';
 import type { CategoryId, Subscription } from './types';
 
@@ -66,6 +66,34 @@ export function paymentsInRange(subs: Subscription[], from: ISODate, to: ISODate
     }
   }
   return items.sort((a, b) => compareISO(a.date, b.date));
+}
+
+export interface Forecast {
+  months: number;
+  /** Charges in the reporting currency from today until the end of the period. */
+  total: number;
+  /** How many of those are yearly renewals. */
+  annualRenewals: number;
+  /** Charges in other currencies, which aren't converted. */
+  others: { currency: CurrencyCode; total: number }[];
+}
+
+/**
+ * What subscriptions will cost over the next `months` months, counting every
+ * scheduled renewal (annual ones included) from today.
+ */
+export function forecast(subs: Subscription[], currency: CurrencyCode, today: ISODate, months: number): Forecast {
+  const to = addDays(addMonths(today, months), -1);
+  let total = 0;
+  let annualRenewals = 0;
+  const others = new Map<CurrencyCode, number>();
+  for (const p of paymentsInRange(subs, today, to)) {
+    if (p.sub.currency === currency) {
+      total += p.amountMinor;
+      if (p.sub.cycle.unit === 'year') annualRenewals += 1;
+    } else others.set(p.sub.currency, (others.get(p.sub.currency) ?? 0) + p.amountMinor);
+  }
+  return { months, total, annualRenewals, others: [...others].map(([c, t]) => ({ currency: c, total: t })) };
 }
 
 export function byCategory(subs: Subscription[], currency: CurrencyCode) {
