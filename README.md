@@ -36,6 +36,7 @@ npm run lint
 | Insights: monthly/yearly totals, 6-month charge projection, categories, most expensive, rule-based suggestions | ✅ |
 | Cancellation assistant: official links where known, "requested" and "cancelled" tracking | ✅ |
 | Free plan limit (5), Pro paywall and subscriptions through the App Store and Google Play | ✅ (needs RevenueCat: see below) |
+| Find subscriptions in Gmail receipts (App Store, Google Play, Netflix, Spotify and more) | ✅ (iOS/Android, needs Google setup: see below) |
 | JSON backup export/import, delete all data | ✅ |
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
@@ -99,6 +100,27 @@ Supabase links sign-ins with the same verified email to one account. Someone who
 3. Build the app with the variables set (`npx expo run:ios`, `npx expo run:android` or `eas build`). Expo Go hides the Google button.
 
 Signing out also signs out of Google on the device, so the next sign-in shows the account picker.
+
+## Find subscriptions in Gmail
+
+Apple doesn't let other apps read someone's App Store subscriptions, so Renewly reads the receipts instead. **Add subscription → Find them in Gmail** asks Google for read-only Gmail access and searches only billing emails from the last 13 months, from:
+
+- the **App Store** (`no_reply@email.apple.com`): name, price, period and renewal date for each subscription;
+- **Google Play** (`googleplay-noreply@google.com`): name and recurring price;
+- the services in `KNOWN_SENDERS` in `src/importer/receipts.ts` (Netflix, Spotify, OpenAI, Adobe and others): the price from the line that mentions the charge, marked "Check the price".
+
+The newest receipt of each subscription wins. One with no receipt for longer than its billing period is marked "may have ended" and left unticked, and ones already in Renewly are listed but can't be added twice. The user ticks what to add; the free plan limit still applies.
+
+**Privacy.** The emails go from Google straight to the phone, are read there and are never uploaded or stored. The access token is dropped after each import. Renewly can't send, change or delete email.
+
+**Limits.** It reads English-language receipts. It works in the iPhone and Android apps (not Expo Go or the web), and needs the Google sign-in setup above.
+
+**Setup**, in the same Google Cloud project as Google sign-in:
+
+1. APIs & Services → Library → enable the **Gmail API**.
+2. OAuth consent screen → Data access → add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+3. While the app is in **Testing**, add up to 100 Google accounts under Audience → Test users. Only they can connect Gmail, and Google shows them an "unverified app" warning.
+4. **Before a public launch**, Gmail read access is a *restricted* scope: Google must verify the app, and an independent security assessment (CASA) is required every year, which costs money. Your privacy policy must also describe the Gmail access. Until then, keep the app in Testing.
 
 ## Pro subscriptions (RevenueCat)
 
@@ -169,10 +191,12 @@ src/
     subscription/      edit (add/edit modal, with catalog picker), [id] (detail)
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
     account.tsx        sign-in: Apple, Google, email code
+    import.tsx         find subscriptions in Gmail receipts
     pro.tsx            paywall and Pro status
-  auth/                Sign in with Apple and Google, Apple token revocation (tested)
+  auth/                Sign in with Apple and Google, Gmail permission, Apple token revocation (tested)
   components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow
   data/                service catalog, categories
+  importer/            Gmail client and receipt parsers (tested)
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics
   pro/                 RevenueCat provider, plans and entitlement logic (tested)
   state/store.tsx      React context + AsyncStorage persistence, change tracking, auto-sync
