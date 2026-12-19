@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 
-import { isAppleSignInAvailable, isGoogleSignInAvailable, signInWithApple, signInWithGoogle, type SocialResult } from '../auth/social';
+import { isAppleSignInAvailable, isGoogleSignInAvailable, signInWithApple, signInWithGoogle, type SocialResult, webSignInReturn } from '../auth/social';
 
 import { space, useTheme } from './theme';
 import { Button, Card, Field, Text } from './ui';
@@ -16,7 +16,7 @@ function messageOf(e: unknown) {
   return e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'Something went wrong. Please try again.';
 }
 
-/** Sign in with Apple (iOS) and Google (iOS and Android builds that have it set up). Renders nothing elsewhere. */
+/** Sign in with Apple and Google, where this build has them set up. Renders nothing otherwise. */
 function SocialSignIn({ busy, onStart, onResult, onError }: { busy: boolean; onStart: () => void; onResult: (r: SocialResult) => void; onError: (message: string) => void }) {
   const { c, isDark } = useTheme();
   const [apple, setApple] = useState(false);
@@ -42,7 +42,29 @@ function SocialSignIn({ busy, onStart, onResult, onError }: { busy: boolean; onS
 
   return (
     <View style={{ gap: space.md }}>
-      {apple ? (
+      {apple && Platform.OS === 'web' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue with Apple"
+          disabled={busy}
+          onPress={run(signInWithApple)}
+          style={({ pressed }) => ({
+            height: 50,
+            borderRadius: 12,
+            backgroundColor: isDark ? '#FFFFFF' : '#000000',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: space.sm,
+            opacity: busy ? 0.4 : pressed ? 0.8 : 1,
+          })}
+        >
+          <Ionicons name="logo-apple" size={20} color={isDark ? '#000000' : '#FFFFFF'} />
+          <Text variant="headline" color={isDark ? '#000000' : '#FFFFFF'}>
+            Continue with Apple
+          </Text>
+        </Pressable>
+      ) : apple ? (
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
           buttonStyle={isDark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
@@ -64,9 +86,9 @@ function SocialSignIn({ busy, onStart, onResult, onError }: { busy: boolean; onS
 }
 
 /**
- * Sign in with Apple or Google where the build supports it, or with a
- * one-time code sent by email, which works everywhere (Expo Go and the web
- * included) without deep links.
+ * Sign in (or sign up: it's the same step) with Apple or Google where the
+ * build has them set up, or with a one-time code sent by email, which works
+ * everywhere (Expo Go and the web included).
  */
 export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: string }) {
   const { c } = useTheme();
@@ -75,7 +97,8 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Back from Google or Apple on the web: show why sign-in failed, if it did.
+  const [error, setError] = useState<string | null>(() => webSignInReturn()?.error ?? null);
 
   if (!isSyncConfigured || !supabase) {
     return (
@@ -116,6 +139,8 @@ export function AccountForm({ onDone, intro }: { onDone: () => void; intro?: str
   };
 
   const socialResult = (r: SocialResult) => {
+    // The page is leaving for Google or Apple: stay busy until it does.
+    if (r.status === 'redirecting') return;
     setBusy(false);
     if (r.status === 'cancelled') return;
     // Apple shares the name only on the first sign-in, so keep it if we have no name yet.

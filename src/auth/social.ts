@@ -6,10 +6,13 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 import { supabase } from '../sync/supabase';
 
 /**
- * Sign in with Apple (iOS) and Google (iOS and Android). Both use the
- * platform's native sheet, then hand the provider's ID token to Supabase
+ * Sign in with Apple and Google. On iOS and Android both use the platform's
+ * native sheet, then hand the provider's ID token to Supabase
  * (`signInWithIdToken`), so no browser redirect or deep link is involved.
- * The email code in AccountForm stays available everywhere, including web.
+ * On the web they go through Supabase's OAuth redirect and come back to the
+ * page they started from. Either way, a new user gets a new account (sign-up
+ * and sign-in are the same step). The email code in AccountForm stays
+ * available everywhere.
  */
 
 /** Read when called (Expo inlines these at build time either way). */
@@ -17,7 +20,16 @@ function googleClientIds() {
   return { webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID };
 }
 
-export type SocialResult = { status: 'signed-in'; name?: string } | { status: 'cancelled' };
+/** Set once Sign in with Apple for the web is configured in Supabase (Apple Services ID, key and secret). */
+function appleServicesId() {
+  return process.env.EXPO_PUBLIC_APPLE_SERVICES_ID;
+}
+
+function isWeb() {
+  return Platform.OS === 'web' && typeof window !== 'undefined';
+}
+
+export type SocialResult = { status: 'signed-in'; name?: string } | { status: 'cancelled' } | { status: 'redirecting' };
 
 type GoogleModule = typeof import('@react-native-google-signin/google-signin');
 
@@ -35,6 +47,7 @@ function google(): GoogleModule | null {
 export function isGoogleSignInAvailable() {
   const { webClientId, iosClientId } = googleClientIds();
   if (!supabase || !webClientId) return false;
+  if (isWeb()) return true;
   // iOS also needs its own client id (and the URL scheme the config plugin adds from it).
   if (Platform.OS === 'ios' && !iosClientId) return false;
   return (Platform.OS === 'ios' || Platform.OS === 'android') && TurboModuleRegistry.get('RNGoogleSignin') != null;
@@ -42,7 +55,9 @@ export function isGoogleSignInAvailable() {
 
 /** Whether this device can offer Sign in with Apple (iOS 13+). */
 export async function isAppleSignInAvailable(): Promise<boolean> {
-  if (!supabase || Platform.OS !== 'ios') return false;
+  if (!supabase) return false;
+  if (isWeb()) return !!appleServicesId();
+  if (Platform.OS !== 'ios') return false;
   return AppleAuthentication.isAvailableAsync().catch(() => false);
 }
 
@@ -59,7 +74,53 @@ function isAppleCancel(e: unknown) {
   return (e as { code?: string } | null)?.code === 'ERR_REQUEST_CANCELED';
 }
 
+/** Where the web sign-in started, so the app can return the user to the same step after the redirect. */
+const RETURN_KEY = 'renewly/oauth-return';
+
+async function signInWithRedirect(provider: 'google' | 'apple'): Promise<SocialResult> {
+  if (!supabase) throw new Error('Cloud sync isn’t set up in this build.');
+  const here = `${window.location.origin}${window.location.pathname}`;
+  window.sessionStorage.setItem(RETURN_KEY, window.location.pathname);
+  const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: here } });
+  if (error) {
+    window.sessionStorage.removeItem(RETURN_KEY);
+    throw error;
+  }
+  // The browser is now leaving for Google or Apple.
+  return { status: 'redirecting' };
+}
+
+/**
+ * After returning from a web sign-in: the path it started on, and any error
+ * the provider sent back (removed from the address bar). Null when this page
+ * load isn't a return from sign-in. Read once per page load, then remembered.
+ */
+export function webSignInReturn(): WebReturn | null {
+  if (returned === undefined) returned = readWebReturn();
+  return returned;
+}
+
+type WebReturn = { path: string; error?: string };
+let returned: WebReturn | null | undefined;
+
+function readWebReturn(): WebReturn | null {
+  if (!isWeb()) return null;
+  const path = window.sessionStorage.getItem(RETURN_KEY);
+  if (!path) return null;
+  window.sessionStorage.removeItem(RETURN_KEY);
+  const url = new URL(window.location.href);
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const raw = url.searchParams.get('error_description') ?? hash.get('error_description') ?? url.searchParams.get('error') ?? hash.get('error');
+  if (raw) {
+    for (const k of ['error', 'error_code', 'error_description']) url.searchParams.delete(k);
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url.toString());
+  }
+  return { path, error: raw ? `Sign-in didn’t finish: ${raw.replace(/\+/g, ' ')}` : undefined };
+}
+
 export async function signInWithApple(): Promise<SocialResult> {
+  if (isWeb()) return signInWithRedirect('apple');
   if (!supabase) throw new Error('Cloud sync isn’t set up in this build.');
   // Apple gets the SHA-256 of a one-time value and puts it in the token;
   // Supabase gets the value itself and checks they match, so a stolen token
@@ -87,6 +148,7 @@ export async function signInWithApple(): Promise<SocialResult> {
 }
 
 export async function signInWithGoogle(): Promise<SocialResult> {
+  if (isWeb()) return signInWithRedirect('google');
   if (!supabase) throw new Error('Cloud sync isn’t set up in this build.');
   const g = google();
   if (!g) throw new Error('Google sign-in isn’t available in this build.');

@@ -13,6 +13,7 @@ import {
 } from './social';
 
 const mockAuth = {
+  signInWithOAuth: jest.fn<(c: unknown) => Promise<{ error: unknown }>>(),
   signInWithIdToken: jest.fn<(c: unknown) => Promise<{ error: unknown }>>(),
   updateUser: jest.fn<(u: unknown) => Promise<unknown>>(),
 };
@@ -120,15 +121,13 @@ describe('availability', () => {
     expect(isGoogleSignInAvailable()).toBe(true);
   });
 
-  it('hides Google without client ids, in Expo Go and on the web', () => {
+  it('hides Google without client ids and in Expo Go', () => {
     delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
     expect(isGoogleSignInAvailable()).toBe(false); // iOS needs its own client id
     process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = 'ios.apps.googleusercontent.com';
     googleLinked = false;
     expect(isGoogleSignInAvailable()).toBe(false); // Expo Go: no native module
     googleLinked = true;
-    jest.replaceProperty(Platform, 'OS', 'web');
-    expect(isGoogleSignInAvailable()).toBe(false);
     jest.replaceProperty(Platform, 'OS', 'android');
     delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
     expect(isGoogleSignInAvailable()).toBe(false);
@@ -237,5 +236,82 @@ describe('revokeAppleSignIn', () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await expect(revokeAppleSignIn()).resolves.toBe(true);
     expect(mockApple.signInAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('web sign-in', () => {
+  const store = new Map<string, string>();
+  const replaceState = jest.fn();
+  function fakeWindow(href: string) {
+    const url = new URL(href);
+    (globalThis as { window?: unknown }).window = {
+      location: { href, origin: url.origin, pathname: url.pathname },
+      sessionStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+      },
+      history: { state: null, replaceState },
+    };
+  }
+  beforeEach(() => {
+    store.clear();
+    jest.replaceProperty(Platform, 'OS', 'web');
+    process.env.EXPO_PUBLIC_APPLE_SERVICES_ID = 'app.renewly.web';
+    mockAuth.signInWithOAuth.mockResolvedValue({ error: null });
+  });
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+    delete process.env.EXPO_PUBLIC_APPLE_SERVICES_ID;
+  });
+
+  it('offers Google with the web client id, and Apple once its Services ID is set', async () => {
+    fakeWindow('https://renewly.app/account');
+    expect(isGoogleSignInAvailable()).toBe(true);
+    expect(await isAppleSignInAvailable()).toBe(true);
+    delete process.env.EXPO_PUBLIC_APPLE_SERVICES_ID;
+    delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    expect(isGoogleSignInAvailable()).toBe(false);
+    expect(await isAppleSignInAvailable()).toBe(false);
+  });
+
+  it('redirects to the provider and back to the same page', async () => {
+    fakeWindow('https://renewly.app/onboarding');
+    expect(await signInWithGoogle()).toEqual({ status: 'redirecting' });
+    expect(mockAuth.signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: 'https://renewly.app/onboarding' } });
+    expect(await signInWithApple()).toEqual({ status: 'redirecting' });
+    expect(mockAuth.signInWithOAuth).toHaveBeenLastCalledWith({ provider: 'apple', options: { redirectTo: 'https://renewly.app/onboarding' } });
+    expect(store.get('renewly/oauth-return')).toBe('/onboarding');
+    expect(mockAuth.signInWithIdToken).not.toHaveBeenCalled();
+  });
+
+  it('forgets the return page when the redirect can\u2019t start', async () => {
+    fakeWindow('https://renewly.app/account');
+    mockAuth.signInWithOAuth.mockResolvedValue({ error: new Error('Provider is not enabled') });
+    await expect(signInWithGoogle()).rejects.toThrow('Provider is not enabled');
+    expect(store.has('renewly/oauth-return')).toBe(false);
+  });
+
+  it('reads the return once, with the provider\u2019s error, and cleans the address bar', () => {
+    jest.isolateModules(() => {
+      fakeWindow('https://renewly.app/onboarding?error=access_denied&error_description=User+cancelled');
+      store.set('renewly/oauth-return', '/onboarding');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      jest.replaceProperty((require('react-native') as typeof import('react-native')).Platform, 'OS', 'web');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { webSignInReturn } = require('./social') as typeof import('./social');
+      expect(webSignInReturn()).toEqual({ path: '/onboarding', error: 'Sign-in didn\u2019t finish: User cancelled' });
+      expect(store.has('renewly/oauth-return')).toBe(false);
+      expect(replaceState).toHaveBeenCalledWith(null, '', 'https://renewly.app/onboarding');
+      expect(webSignInReturn()?.path).toBe('/onboarding');
+    });
+    jest.isolateModules(() => {
+      fakeWindow('https://renewly.app/');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      jest.replaceProperty((require('react-native') as typeof import('react-native')).Platform, 'OS', 'web');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { webSignInReturn } = require('./social') as typeof import('./social');
+      expect(webSignInReturn()).toBeNull();
+    });
   });
 });
