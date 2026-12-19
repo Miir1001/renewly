@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { radius, space, type, useTheme } from './theme';
+import { FLOATING_BAR_SPACE, radius, space, type, useTheme } from './theme';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -56,7 +56,7 @@ export function Screen({
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const content = (
-    <View style={[{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 2 }, contentStyle]}>{children}</View>
+    <View style={[{ padding: space.lg, gap: space.lg, paddingBottom: FLOATING_BAR_SPACE + space.lg }, contentStyle]}>{children}</View>
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.surface, paddingTop: safeTop ? insets.top : 0 }}>
