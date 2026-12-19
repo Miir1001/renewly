@@ -18,6 +18,8 @@ export interface SubscriptionInput {
   category: string;
   amount: number;
   currency: string;
+  /** The price in the user's main currency, when the app had an exchange rate for it. */
+  converted_amount?: number;
   cycle: string;
   next_date: string;
   status: string;
@@ -28,6 +30,8 @@ export interface AdviceInput {
   subscriptions: SubscriptionInput[];
   /** The currency the user reports in, e.g. USD. */
   currency: string;
+  /** The day the exchange rates behind converted_amount are from, YYYY-MM-DD. */
+  rates_date?: string;
   /** en, uz or ru: the language to answer in. */
   language: string;
   /** The user's today, YYYY-MM-DD. */
@@ -105,11 +109,14 @@ export function parseAdvice(body: unknown): AdviceInput | string {
     if (!isObject(s) || typeof s.amount !== 'number' || !Number.isFinite(s.amount) || s.amount < 0 || !isCurrency(s.currency)) {
       return 'invalid subscription';
     }
+    const converted = s.converted_amount;
+    if (converted !== undefined && (typeof converted !== 'number' || !Number.isFinite(converted) || converted < 0)) return 'invalid subscription';
     subscriptions.push({
       name: text(s.name, 80) || 'Unnamed',
       category: text(s.category, 40),
       amount: Math.round(s.amount * 100) / 100,
       currency: s.currency,
+      ...(converted !== undefined ? { converted_amount: Math.round(converted * 100) / 100 } : {}),
       cycle: text(s.cycle, 40),
       next_date: isDate(s.next_date) ? s.next_date : '',
       status: text(s.status, 20),
@@ -119,6 +126,7 @@ export function parseAdvice(body: unknown): AdviceInput | string {
     question,
     subscriptions,
     currency: isCurrency(body.currency) ? body.currency : 'USD',
+    ...(isDate(body.rates_date) ? { rates_date: body.rates_date } : {}),
     language: typeof body.language === 'string' && LANGUAGES.includes(body.language) ? body.language : 'en',
     today: isDate(body.today) ? body.today : new Date().toISOString().slice(0, 10),
   };

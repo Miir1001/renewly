@@ -11,6 +11,7 @@ import { radius, space, useTheme } from '../components/theme';
 import { Button, Card, Chip, Field, Text } from '../components/ui';
 import { useT } from '../i18n';
 import { openPaywall } from '../lib/nav';
+import { useRates } from '../fx/FxProvider';
 import { useStore } from '../state/store';
 
 const SUGGESTIONS = [
@@ -31,6 +32,7 @@ export default function Advisor() {
   const { c } = useTheme();
   const { lang } = useT();
   const { subscriptions, preferences, today } = useStore();
+  const { rates } = useRates();
   const gate = useAiGate('ai_advisor', 'AI Advisor');
   const [question, setQuestion] = useState('');
   const [history, setHistory] = useState<Exchange[]>([]);
@@ -48,6 +50,7 @@ export default function Advisor() {
         question: text,
         subscriptions,
         currency: preferences.currency,
+        rates,
         language: lang,
         today,
       });

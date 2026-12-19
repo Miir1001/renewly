@@ -113,6 +113,20 @@ Deno.test('parseAdvice keeps only what the advice needs', () => {
   });
 });
 
+Deno.test('parseAdvice keeps converted prices and the rates date, and rejects bad ones', () => {
+  const input = parseAdvice({
+    question: 'Total per month?',
+    subscriptions: [{ ...SUB, currency: 'UZS', amount: 99000, converted_amount: 7.9234 }],
+    currency: 'USD',
+    rates_date: '2026-12-19',
+  });
+  assertEquals(typeof input === 'string' ? input : [input.subscriptions[0].converted_amount, input.rates_date], [7.92, '2026-12-19']);
+  assertEquals(parseAdvice({ question: 'q', subscriptions: [{ ...SUB, converted_amount: -1 }] }), 'invalid subscription');
+  assertEquals(parseAdvice({ question: 'q', subscriptions: [{ ...SUB, converted_amount: '7' }] }), 'invalid subscription');
+  const plain = parseAdvice({ question: 'q', subscriptions: [SUB], rates_date: 'yesterday' });
+  assertEquals(typeof plain === 'string' ? plain : ['rates_date' in plain, 'converted_amount' in plain.subscriptions[0]], [false, false]);
+});
+
 Deno.test('receipt: reads the image', async () => {
   const { deps, log } = fakeDeps();
   const res = await handleReceipt(post({ media_type: 'image/jpeg', data: 'aGVsbG8=' }), deps);
