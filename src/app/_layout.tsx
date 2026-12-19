@@ -5,12 +5,17 @@ import { ActivityIndicator, Appearance, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '../components/theme';
+import { useT } from '../i18n';
 import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
+
+/** Settings sub-screens; each sets its own translated title. */
+const SETTINGS_SCREENS = ['personal', 'security', 'sync', 'notifications', 'subscription', 'history', 'privacy', 'connected', 'data'];
 
 function RootStack() {
   const { ready, preferences } = useStore();
   const { c, isDark } = useTheme();
+  const { t } = useT();
   const appearance = preferences.appearance ?? 'system';
 
   // Tell iOS and Android too, so system pieces (alerts, date pickers, keyboard) match the chosen look.
@@ -39,6 +44,9 @@ function RootStack() {
           <Stack.Screen name="subscription/[id]" options={{ title: '', headerBackTitle: 'Back' }} />
           <Stack.Screen name="pro" options={{ presentation: 'modal', title: 'Renewly Pro' }} />
           <Stack.Screen name="account" options={{ presentation: 'modal', title: 'Account' }} />
+          {SETTINGS_SCREENS.map((name) => (
+            <Stack.Screen key={name} name={`settings/${name}`} options={{ title: '', headerBackTitle: t('settings.title') }} />
+          ))}
         </Stack.Protected>
         <Stack.Protected guard={!preferences.onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />

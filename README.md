@@ -26,7 +26,7 @@ npm run lint
 | Area | Status |
 | --- | --- |
 | Onboarding: currency → pick services → prices and dates → reminders | ✅ |
-| Five tabs: Home, Subs, Calendar, Insights, Profile | ✅ |
+| Five tabs: Home, Subs, Calendar, Insights, Settings | ✅ |
 | Add from a 34-service catalog, or create a custom subscription | ✅ |
 | Weekly, monthly, 3-month, 6-month, annual and custom (every N days/weeks/months/years) cycles | ✅ |
 | Active, paused and cancelled states; payment and price history | ✅ |
@@ -36,7 +36,9 @@ npm run lint
 | Insights: monthly/yearly totals, 6-month charge projection, categories, most expensive, rule-based suggestions | ✅ |
 | Cancellation assistant: official links where known, "requested" and "cancelled" tracking | ✅ |
 | Free plan limit (5), Pro paywall and subscriptions through the App Store and Google Play | ✅ (needs RevenueCat: see below) |
-| JSON backup export/import, delete all data | ✅ |
+| Settings: profile, account, cloud sync status, reminders, currency, language, appearance, Pro and purchase history, privacy, connected accounts, log out, delete account | ✅ |
+| Export: CSV (free), PDF spending report (Pro), JSON backup and restore, delete all data | ✅ (CSV/PDF sharing needs a development build) |
+| Languages: English, Uzbek, Russian (Settings, tabs and dialogs; other screens are English for now) | ✅ |
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
 
@@ -58,7 +60,7 @@ For production, set up a custom SMTP provider under Authentication → SMTP: Sup
 
 ### How sync works
 
-- **Local-first.** Every change is saved on the device straight away and queued. Sync runs about 1.5 s after a change, when the app returns to the foreground, every 5 minutes, and from Profile → Sync now. Offline edits upload later.
+- **Local-first.** Every change is saved on the device straight away and queued. Sync runs about 1.5 s after a change, when the app returns to the foreground, every 5 minutes, and from Settings → Cloud Sync & Backup → Sync now. Offline edits upload later.
 - **Conflicts: the latest edit wins**, per subscription, based on when the user made the edit. The database enforces this too (`keep_newest` trigger), so an out-of-date device can't overwrite newer data.
 - **Deletes** are recorded as tombstones (`deleted_at`) so they reach your other devices, and a deleted subscription can't come back from a stale device.
 - **Pulls are incremental**, using a server-side change cursor (`server_updated_at`, then `id`), so device clocks never cause skipped rows.
@@ -119,7 +121,7 @@ Real purchases need a native build, because Expo Go doesn't include RevenueCat's
 
 - **The store is the source of truth.** The app reads the `pro_access` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
 - **Pro follows the Renewly account.** When the user signs in, RevenueCat's user becomes their Supabase user id, so a purchase made on one device unlocks Pro on their other devices. A purchase made before signing in normally carries over to the account on sign-in; if it doesn't, "Restore purchases" moves it, following the project's *transfer behavior* setting in RevenueCat. Signing out returns RevenueCat to an anonymous user.
-- **Restore purchases** is on the paywall and in Profile, for reinstalls and new devices without an account.
+- **Restore purchases** is on the paywall and in Settings, for reinstalls and new devices without an account.
 - **Manage subscription** opens the store's subscription settings. Deleting a Renewly account doesn't cancel a store subscription, and the confirmation says so.
 - **The paywall** opens from the feature the user tried to use (`openPaywall('spending_forecast')` in `src/lib/nav.ts`) and its headline speaks to that feature (`paywallCopy` in `src/pro/features.ts`). Annual is preselected; each plan card shows its full price and renewal terms ("After your 7-day trial, automatically renews at $19.99/year unless cancelled.", "Billed monthly. No free trial."), with Restore purchases, Terms of Use and Privacy Policy below. Features that aren't built yet are listed with a "Soon" badge.
 - **What Pro unlocks** is decided in one place, `src/pro/features.ts` (`FEATURE_ACCESS`, `canUseFeature`, `canAddSubscription`). Screens use `useFeatureAccess()`. Today that gates: more than 5 subscriptions, the 3/6/12-month forecast and monthly chart, spending by category and most expensive, and price-change alerts in Insights. The monthly overview, calendar, reminders, trial alerts and backup export stay free.
@@ -149,7 +151,7 @@ With cloud sync on, the database enforces the free plan's 5 active subscriptions
 - **The webhook** fires on purchases, trial starts and conversions, renewals, cancellations, refunds, expirations, billing issues, product changes and transfers. Each event is stored once in `purchase_events` (keyed by RevenueCat's event id, so a retried delivery isn't stored twice). Events can come late, twice or out of order, so the user's Pro state isn't taken from the event: it is re-read from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
 - **`refresh-entitlement`** lets the signed-in app ask for the same re-read straight after a purchase, so the server knows about Pro before the webhook arrives. The app also calls it at launch, which repairs a webhook that never arrived.
 - **The limit** (`subscriptions_free_limit` trigger) only blocks writes that add an active or paused subscription: a new one, or reactivating a cancelled one. Edits, pauses, cancellations and deletions always go through, so someone whose Pro has lapsed keeps full use of the subscriptions they have. Expiry is checked against the clock, with the store's billing grace period honoured, so Pro lapses on time even if a webhook is lost.
-- **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Profile says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
+- **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Settings says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
 
 ### Usage allowances and paywall analytics
 
@@ -189,16 +191,19 @@ These rules are tested in `src/lib/*.test.ts`:
 ```
 src/
   app/                 Expo Router routes
-    (tabs)/            index (Home), subscriptions, calendar, insights, profile
+    (tabs)/            index (Home), subscriptions, calendar, insights, profile (Settings)
+    settings/          Settings sub-screens: personal, security, sync, notifications, subscription, history, privacy, connected, data
     subscription/      edit (add/edit modal, with catalog picker), [id] (detail)
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
     account.tsx        sign-in: Apple, Google, email code
     pro.tsx            paywall and Pro status
   auth/                Sign in with Apple and Google, Apple token revocation (tested)
-  components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow
+  components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow; settings/ (group, row, sheet, profile card)
+  i18n/                English, Uzbek and Russian strings, `useT()` (tested)
   data/                service catalog, categories
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics
   pro/                 RevenueCat provider, plans and entitlement logic (tested)
+  settings/            account details, CSV/PDF export, file sharing, dialogs (tested)
   state/store.tsx      React context + AsyncStorage persistence, change tracking, auto-sync
   sync/                sync engine (pure, tested), Supabase client and row mapping
 supabase/

@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import { refreshServerEntitlement } from '../sync/supabase';
 import { revenueCatKey } from './config';
 import { canUseFeature, type RenewlyFeature } from './features';
-import { describePurchaseError, NO_PRO, planOptions, proStatus, type PlanOption, type ProStatus } from './plans';
+import { describePurchaseError, NO_PRO, planOptions, proStatus, purchaseHistory, type PlanOption, type ProStatus, type PurchaseEntry } from './plans';
 
 const config = revenueCatKey({
   os: Platform.OS,
@@ -35,6 +35,8 @@ interface ProContextValue {
   purchase(plan: PlanOption): Promise<PurchaseOutcome>;
   restore(): Promise<PurchaseOutcome & { active?: boolean }>;
   manage(): Promise<void>;
+  /** The user's Pro purchases, fresh from RevenueCat. Throws when the store can't be reached. */
+  history(): Promise<PurchaseEntry[]>;
 }
 
 const ProContext = createContext<ProContextValue | null>(null);
@@ -198,6 +200,13 @@ export function ProProvider({ children }: { children: React.ReactNode }) {
     if (url) await Linking.openURL(url);
   }, [status?.managementURL]);
 
+  const history = useCallback(async () => {
+    if (!config) return [];
+    const info = await Purchases.getCustomerInfo();
+    apply(info);
+    return purchaseHistory(info);
+  }, [apply]);
+
   // Without RevenueCat (local development, web) the cached flag is a preview toggle.
   const effective = (config && status) || (preferences.pro ? { ...NO_PRO, active: true } : NO_PRO);
 
@@ -212,10 +221,11 @@ export function ProProvider({ children }: { children: React.ReactNode }) {
       purchase,
       restore,
       manage,
+      history,
     }),
     // effective is rebuilt from status and preferences.pro each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, preferences.pro, plans, plansState, loadPlans, purchase, restore, manage],
+    [status, preferences.pro, plans, plansState, loadPlans, purchase, restore, manage, history],
   );
 
   return <ProContext.Provider value={value}>{children}</ProContext.Provider>;

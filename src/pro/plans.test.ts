@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 
 import { revenueCatKey } from './config';
-import { ctaTitle, describePurchaseError, describeStatus, describeTrial, NO_PRO, planOptions, planTag, planTerms, proStatus } from './plans';
+import { ctaTitle, describePurchaseError, describeStatus, describeTrial, NO_PRO, planOptions, planTag, planTerms, proStatus, purchaseHistory } from './plans';
 
 type Intro = { price: number; periodUnit: string; periodNumberOfUnits: number; cycles: number };
 
@@ -177,5 +177,46 @@ describe('plan card wording', () => {
   it('pluralises other trial lengths', () => {
     expect(planTag({ trial: '1-month free trial' })).toBe('1 month free');
     expect(planTag({ trial: '14-day free trial' })).toBe('14 days free');
+  });
+});
+
+describe('purchaseHistory', () => {
+  const s = (over: Record<string, unknown>) => ({
+    productIdentifier: 'renewly_pro_annual',
+    purchaseDate: '2026-12-01T00:00:00Z',
+    originalPurchaseDate: '2025-12-01T00:00:00Z',
+    expiresDate: '2027-12-01T00:00:00Z',
+    store: 'APP_STORE',
+    isSandbox: false,
+    isActive: true,
+    willRenew: true,
+    periodType: 'NORMAL',
+    refundedAt: null,
+    billingIssuesDetectedAt: null,
+    ...over,
+  });
+  const info = (...subs: Record<string, unknown>[]) =>
+    ({ subscriptionsByProductIdentifier: Object.fromEntries(subs.map((x) => [x.productIdentifier, x])) }) as unknown as CustomerInfo;
+
+  it('lists each product, newest first, with a plain status', () => {
+    const h = purchaseHistory(
+      info(s({}), s({ productIdentifier: 'renewly_pro_monthly', purchaseDate: '2025-10-01T00:00:00Z', originalPurchaseDate: '2025-10-01T00:00:00Z', isActive: false, willRenew: false })),
+    );
+    expect(h.map((e) => [e.title, e.status, e.startedAt.slice(0, 10)])).toEqual([
+      ['Annual', 'active', '2025-12-01'],
+      ['Monthly', 'expired', '2025-10-01'],
+    ]);
+  });
+
+  it('tells trials, cancellations, billing problems and refunds apart', () => {
+    const one = (over: Record<string, unknown>) => purchaseHistory(info(s(over)))[0].status;
+    expect(one({ periodType: 'TRIAL' })).toBe('trial');
+    expect(one({ willRenew: false })).toBe('cancelled');
+    expect(one({ billingIssuesDetectedAt: '2026-12-02T00:00:00Z' })).toBe('billing_issue');
+    expect(one({ refundedAt: '2026-12-03T00:00:00Z' })).toBe('refunded');
+  });
+
+  it('is empty for someone who never bought Pro', () => {
+    expect(purchaseHistory(info())).toEqual([]);
   });
 });

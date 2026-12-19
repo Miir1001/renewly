@@ -4,17 +4,19 @@ import React from 'react';
 
 import { useTheme } from '../../components/theme';
 import type { IconName } from '../../components/ui';
+import { useT, type StringKey } from '../../i18n';
 
-const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
-  { name: 'index', title: 'Home', icon: 'home-outline', iconActive: 'home' },
-  { name: 'subscriptions', title: 'Subs', icon: 'layers-outline', iconActive: 'layers' },
-  { name: 'calendar', title: 'Calendar', icon: 'calendar-outline', iconActive: 'calendar' },
-  { name: 'insights', title: 'Insights', icon: 'pie-chart-outline', iconActive: 'pie-chart' },
-  { name: 'profile', title: 'Profile', icon: 'person-circle-outline', iconActive: 'person-circle' },
+const TABS: { name: string; title: StringKey; icon: IconName; iconActive: IconName }[] = [
+  { name: 'index', title: 'tabs.home', icon: 'home-outline', iconActive: 'home' },
+  { name: 'subscriptions', title: 'tabs.subs', icon: 'layers-outline', iconActive: 'layers' },
+  { name: 'calendar', title: 'tabs.calendar', icon: 'calendar-outline', iconActive: 'calendar' },
+  { name: 'insights', title: 'tabs.insights', icon: 'pie-chart-outline', iconActive: 'pie-chart' },
+  { name: 'profile', title: 'tabs.settings', icon: 'settings-outline', iconActive: 'settings' },
 ];
 
 export default function TabLayout() {
   const { c } = useTheme();
+  const { t } = useT();
   return (
     <Tabs
       screenOptions={{
@@ -24,13 +26,13 @@ export default function TabLayout() {
         tabBarStyle: { backgroundColor: c.card, borderTopColor: c.border },
       }}
     >
-      {TABS.map((t) => (
+      {TABS.map((tab) => (
         <Tabs.Screen
-          key={t.name}
-          name={t.name}
+          key={tab.name}
+          name={tab.name}
           options={{
-            title: t.title,
-            tabBarIcon: ({ color, focused, size }) => <Ionicons name={focused ? t.iconActive : t.icon} size={size} color={color as string} />,
+            title: t(tab.title),
+            tabBarIcon: ({ color, focused, size }) => <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color as string} />,
           }}
         />
       ))}

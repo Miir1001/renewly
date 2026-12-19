@@ -80,7 +80,11 @@ export interface Preferences {
   name?: string;
   /** Light, dark, or follow the phone's setting. Kept on this device only (not synced). */
   appearance?: AppearancePreference;
+  /** App language; 'system' follows the phone. Kept on this device only (not synced). */
+  language?: LanguagePreference;
 }
+
+export type LanguagePreference = 'system' | 'en' | 'uz' | 'ru';
 
 export type AppearancePreference = 'system' | 'light' | 'dark';
 
