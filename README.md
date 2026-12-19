@@ -21,6 +21,35 @@ npm run typecheck
 npm run lint
 ```
 
+## Run it on your iPhone (with real purchases)
+
+Expo Go can't make purchases or use Google sign-in, so build a **development build** in Expo's cloud with [EAS](https://docs.expo.dev/develop/development-builds/introduction/). No Xcode needed. You need an Apple Developer account and the App Store / RevenueCat setup in "Pro subscriptions" below.
+
+1. Install the CLI and sign in to (or create) a free Expo account:
+   ```bash
+   npm install -g eas-cli
+   eas login
+   eas init            # links the project, writes its id into app.json
+   ```
+2. If `app.renewly` isn't your bundle id, pick one you registered in Apple Developer (e.g. `com.yourname.renewly`) and set it for every build:
+   ```bash
+   eas env:set --name RENEWLY_APP_ID --value com.yourname.renewly --environment development --environment preview --environment production --visibility plaintext
+   ```
+   Use the same id everywhere this README says `app.renewly` (Sign in with Apple, Google client ids, App Store Connect, RevenueCat).
+3. `.env` isn't uploaded to EAS (it's in `.gitignore`), so copy its values there:
+   ```bash
+   eas env:push --environment development --path .env
+   ```
+4. Register your iPhone and build:
+   ```bash
+   eas device:create          # open the link on your iPhone to add it
+   npm run build:ios:dev      # EAS asks for your Apple account and makes the certificates
+   ```
+   Install the build from the link EAS prints, turn on **Developer Mode** on the iPhone (Settings → Privacy & Security), then run `npx expo start` and open the project from the Renewly dev app.
+5. Buy Pro with a **Sandbox** tester (App Store Connect → Users and Access → Sandbox → Testers; on the iPhone: Settings → Developer → Sandbox Apple Account). Nothing is charged, and a monthly plan renews every few minutes, so you can watch renewals, cancellation and expiry.
+
+For the App Store: `npm run build:ios`, then `npm run submit:ios`. The production environment on EAS needs the same variables (`eas env:push --environment production --path .env`).
+
 ## What's in this build
 
 | Area | Status |
