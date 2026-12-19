@@ -46,11 +46,12 @@ npm run lint
 | AI Advisor (Pro): ask about your subscriptions, answered by Claude from your own list | ✅ (needs Supabase, the `ai-advisor` function and an Anthropic API key: see below) |
 | Receipt scanning (Pro): photo or screenshot → a pre-filled subscription you check before saving | ✅ (same setup, `scan-receipt` function; the camera needs a phone) |
 | Insights: AI quota cards, 12-month forecast by category, what-if simulator | ✅ |
+| Currency conversion: totals, forecasts, calendar sums, insights and the PDF report convert every subscription into your main currency at daily rates (each subscription still shows its own price) | ✅ (works without setup; with Supabase, schedule `refresh-rates`: see below) |
 
 ### Not built yet
 
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
-- **Family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
+- **Family sharing.** Totals in other currencies are listed separately, never converted with made-up rates.
 
 ## Cloud sync (Supabase)
 
@@ -200,6 +201,35 @@ How a request goes:
 - Server-side fallback is on: if the model declines a request for policy reasons, the API retries it on its default fallback model before giving up.
 - The advisor gets only names, categories, prices, cycles, dates and status, never notes, payment methods or links. Receipt images are sent to Claude and not stored by Renewly; the scan screen asks users to cover card numbers.
 - Receipts come back as structured JSON (`is_subscription`, `service_name`, `amount`, `currency`, `billing_cycle`, dates, `is_trial`). Fields the receipt doesn't show stay empty and the review form marks them; nothing is saved until the user taps Add subscription.
+
+## Currency conversion
+
+Each subscription keeps the price and currency you entered. Only sums and comparisons are converted into your main currency (Settings → Currency), at daily rates from [Exchange Rate API](https://www.exchangerate-api.com)'s free open endpoint (`open.er-api.com`). Converted totals carry "≈" and a note with the currencies and the rates' date.
+
+- The app reads the rates from the `exchange_rates` table when Supabase is set up, and straight from the rates service otherwise, or when the table is over 3 days old. The last good rates are kept on the device, so totals still convert offline; rates older than 3 days are still used, with a note saying so.
+- A currency the rates don't cover is never guessed: it stays on its own line ("no exchange rate yet").
+- The AI Advisor still gets each price in its own currency and lists other currencies separately.
+
+To fill the table once a day:
+
+```sh
+supabase db push                                   # adds exchange_rates
+supabase secrets set CRON_SECRET=$(openssl rand -hex 32)
+supabase functions deploy refresh-rates --no-verify-jwt
+```
+
+Then in the SQL editor (enable the `pg_cron` and `pg_net` extensions first), with your project ref and the same secret:
+
+```sql
+select vault.create_secret('<CRON_SECRET>', 'refresh_rates_secret');
+select cron.schedule('refresh-rates', '17 3 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/refresh-rates',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets where name = 'refresh_rates_secret'))
+  );
+$$);
+```
 
 ## How the money and dates work
 

@@ -5,7 +5,8 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 
 import { describeCycle } from '../lib/billing';
-import { toInputString } from '../lib/money';
+import { convertMinor, type Rates } from '../lib/fx';
+import { type CurrencyCode, toInputString } from '../lib/money';
 import type { Subscription } from '../lib/types';
 import { supabase } from '../sync/supabase';
 import type { ScannedReceipt } from './receipt';
@@ -61,26 +62,46 @@ async function call<T>(name: string, body: Record<string, unknown>): Promise<{ r
 }
 
 /** What the advisor gets about each subscription: no notes, payment method or links. */
-export function advisorSubscriptions(subscriptions: Subscription[]) {
+/**
+ * What the advisor sees of each subscription. Prices stay in their own
+ * currency; one billed in another currency also gets `converted_amount` in the
+ * user's main currency when there's a rate for it, so the advisor can add up
+ * totals the way Home does.
+ */
+export function advisorSubscriptions(subscriptions: Subscription[], currency?: CurrencyCode, rates: Rates | null = null) {
   return subscriptions
     .filter((s) => s.status !== 'cancelled')
     .slice(0, 300)
-    .map((s) => ({
-      name: s.name,
-      category: s.category,
-      amount: Number(toInputString(s.amountMinor, s.currency)),
-      currency: s.currency,
-      cycle: describeCycle(s.cycle) + (s.isTrial ? ' (free trial until next date)' : ''),
-      next_date: s.nextDate,
-      status: s.status,
-    }));
+    .map((s) => {
+      const converted = currency && s.currency !== currency ? convertMinor(s.amountMinor, s.currency, currency, rates) : null;
+      return {
+        name: s.name,
+        category: s.category,
+        amount: Number(toInputString(s.amountMinor, s.currency)),
+        currency: s.currency,
+        ...(converted !== null && currency ? { converted_amount: Number(toInputString(converted, currency)) } : {}),
+        cycle: describeCycle(s.cycle) + (s.isTrial ? ' (free trial until next date)' : ''),
+        next_date: s.nextDate,
+        status: s.status,
+      };
+    });
 }
 
-export function askAdvisor(input: { question: string; subscriptions: Subscription[]; currency: string; language: string; today: string }) {
+export function askAdvisor(input: {
+  question: string;
+  subscriptions: Subscription[];
+  currency: CurrencyCode;
+  rates: Rates | null;
+  language: string;
+  today: string;
+}) {
+  const subscriptions = advisorSubscriptions(input.subscriptions, input.currency, input.rates);
   return call<string>('ai-advisor', {
     question: input.question,
-    subscriptions: advisorSubscriptions(input.subscriptions),
+    subscriptions,
     currency: input.currency,
+    // Only when something was converted: the day the rates are from.
+    ...(input.rates && subscriptions.some((s) => 'converted_amount' in s) ? { rates_date: input.rates.date } : {}),
     language: input.language,
     today: input.today,
   });
