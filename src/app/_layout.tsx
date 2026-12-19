@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '../components/theme';
 import { useT } from '../i18n';
+import { FxProvider } from '../fx/FxProvider';
 import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
 
@@ -63,7 +64,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StoreProvider>
         <ProProvider>
-          <RootStack />
+          <FxProvider>
+            <RootStack />
+          </FxProvider>
         </ProProvider>
       </StoreProvider>
     </SafeAreaProvider>

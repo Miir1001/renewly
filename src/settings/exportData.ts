@@ -4,6 +4,7 @@
  */
 import { getCategory } from '../data/categories';
 import { buildInsights, forecast, primaryTotals } from '../lib/analytics';
+import { convertedCurrencies, type Rates, toReporting } from '../lib/fx';
 import { annualEquivalent, describeCycle, monthlyEquivalent } from '../lib/billing';
 import { formatDate, type ISODate } from '../lib/dates';
 import { type CurrencyCode, formatMoney, toInputString } from '../lib/money';
@@ -57,11 +58,14 @@ export function subscriptionsCSV(subs: Subscription[]): string {
 const escapeHTML = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
 /** A printable report (HTML, turned into a PDF on the device): totals, forecast, list and suggestions. */
-export function reportHTML(subs: Subscription[], currency: CurrencyCode, today: ISODate, name?: string): string {
-  const { primary, others } = primaryTotals(subs, currency);
-  const ahead = [3, 6, 12].map((n) => forecast(subs, currency, today, n));
+export function reportHTML(subs: Subscription[], currency: CurrencyCode, today: ISODate, name?: string, rates: Rates | null = null): string {
+  // Totals and suggestions on converted amounts; the table keeps each subscription's own price.
+  const reported = toReporting(subs, currency, rates);
+  const converted = convertedCurrencies(reported);
+  const { primary, others } = primaryTotals(reported, currency);
+  const ahead = [3, 6, 12].map((n) => forecast(reported, currency, today, n));
   const active = subs.filter((s) => s.status === 'active').sort((a, b) => a.nextDate.localeCompare(b.nextDate));
-  const insights = buildInsights(subs, currency, today);
+  const insights = buildInsights(reported, currency, today);
   const day = (d: ISODate) => formatDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
   const money = (m: number, c: CurrencyCode = currency) => escapeHTML(formatMoney(m, c));
   const rows = active
@@ -81,7 +85,8 @@ li{margin-bottom:4px}</style></head><body>
 <div class="stats"><div class="stat"><b>${money(primary.monthly)}</b><span class="muted">per month</span></div>
 <div class="stat"><b>${money(primary.annual)}</b><span class="muted">per year</span></div>
 <div class="stat"><b>${primary.count}</b><span class="muted">active</span></div></div>
-${others.length ? `<p class="muted">Also ${others.map((o) => `${money(o.monthly, o.currency)}/month in ${escapeHTML(o.currency)}`).join(', ')} (not converted).</p>` : ''}
+${others.length ? `<p class="muted">Also ${others.map((o) => `${money(o.monthly, o.currency)}/month in ${escapeHTML(o.currency)}`).join(', ')} (no exchange rate yet, not converted).</p>` : ''}
+${converted.length && rates ? `<p class="muted">≈ Includes ${escapeHTML(converted.join(', '))} converted to ${escapeHTML(currency)} at rates from ${day(rates.date)}.</p>` : ''}
 <h2>Forecast</h2><div class="stats">${ahead.map((f) => `<div class="stat"><b>${money(f.total)}</b><span class="muted">next ${f.months} months</span></div>`).join('')}</div>
 <h2>Active subscriptions</h2>${active.length ? `<table><tr><th>Name</th><th>Category</th><th>Billing</th><th class="num">Price</th><th>Next renewal</th></tr>${rows}</table>` : '<p class="muted">None.</p>'}
 ${insights.length ? `<h2>Worth a look</h2><ul>${insights.map((i) => `<li><b>${escapeHTML(i.title)}</b>. ${escapeHTML(i.body)}</li>`).join('')}</ul>` : ''}
