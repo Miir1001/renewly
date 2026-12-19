@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { radius, space, useTheme } from '../components/theme';
 import { Badge, Button, Card, Text, type IconName } from '../components/ui';
@@ -9,6 +9,7 @@ import { FREE_SUBSCRIPTION_LIMIT } from '../lib/types';
 import { paywallCopy, paywallTrigger, type PaywallTrigger } from '../pro/features';
 import { ctaTitle, describeStatus, planTag, planTerms, type PlanOption } from '../pro/plans';
 import { usePro } from '../pro/ProProvider';
+import { notify } from '../settings/dialogs';
 import { useStore } from '../state/store';
 import { logPaywallEvent } from '../sync/supabase';
 
@@ -73,11 +74,6 @@ const STORE_ACCOUNT = Platform.select({
   android: 'Google Play account',
   default: 'store account',
 });
-
-function notify(title: string, message: string) {
-  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-  else Alert.alert(title, message);
-}
 
 /**
  * The paywall, and the Pro status screen for subscribers. Opened with

@@ -5,6 +5,7 @@ import { ActivityIndicator, Appearance, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '../components/theme';
+import { WebDialogHost } from '../components/WebDialog';
 import { useT } from '../i18n';
 import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
@@ -52,6 +53,7 @@ function RootStack() {
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         </Stack.Protected>
       </Stack>
+      {Platform.OS === 'web' ? <WebDialogHost /> : null}
     </ThemeProvider>
   );
 }
