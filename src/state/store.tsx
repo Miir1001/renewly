@@ -324,9 +324,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSync((s) =>
       s.userId ? { ...s, dirtyIds: [], tombstones: [...s.tombstones, ...ids.map((id) => ({ id, deletedAt: now }))] } : s,
     );
-    // Pro belongs to the store account and the look to this device, not to this data, so both survive a reset.
-    if (!latest.current.sync.userId)
-      setPrefs({ ...DEFAULT_PREFERENCES, pro: latest.current.preferences.pro, appearance: latest.current.preferences.appearance, language: latest.current.preferences.language });
+    // Only the subscriptions go: name, currency, reminders and the rest of the settings stay, so the user isn't sent back to onboarding.
   }, []);
 
   /** Removes all local data, e.g. after signing out (the account keeps its copy). */
