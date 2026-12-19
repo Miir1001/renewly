@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { webSignInReturn } from '../auth/social';
 import { AccountForm } from '../components/AccountForm';
 import { DateField } from '../components/DateField';
 import { space, useTheme } from '../components/theme';
@@ -31,7 +32,8 @@ export default function Onboarding() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { preferences, setPreferences, add, today, account, syncStatus } = useStore();
-  const [chosenStep, setStep] = useState<Step>('welcome');
+  // Back from Google or Apple sign-in on the web: carry on where it started.
+  const [chosenStep, setStep] = useState<Step>(() => (webSignInReturn()?.path === '/onboarding' ? 'signin' : 'welcome'));
   // After signing in from here: wait for the first sync. An existing account
   // marks the device onboarded (and the app moves to the tabs); a brand-new
   // one carries on with setup.

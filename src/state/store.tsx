@@ -361,11 +361,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       latest.current = { ...latest.current, sync: linked };
       setSync(linked);
+      // Google and Apple share the user's name with the account: use it if we have none yet.
+      const meta = next.user.user_metadata;
+      const name = [meta?.full_name, meta?.name].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+      if (name && !latest.current.preferences.name) setPreferences({ name: name.trim() });
     };
     // Also fires once straight away with the stored session.
     const { data } = supabase.auth.onAuthStateChange((_event, s) => apply(s));
     return () => data.subscription.unsubscribe();
-  }, [ready]);
+  }, [ready, setPreferences]);
 
   const userId = session?.user.id ?? null;
 
