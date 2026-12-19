@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 
+import { HighestInsight } from '../../components/ai/HighestInsight';
+import { QuickActions } from '../../components/ai/QuickActions';
 import { SubscriptionRow } from '../../components/SubscriptionRow';
 import { space, useTheme } from '../../components/theme';
 import { Button, Card, Divider, EmptyState, IconButton, LargeTitle, Screen, SectionHeader, Text } from '../../components/ui';
@@ -50,6 +52,9 @@ export default function Home() {
           </Text>
         ) : null}
       </Card>
+
+      <QuickActions />
+      <HighestInsight subscriptions={subscriptions} currency={preferences.currency} />
 
       {subscriptions.length === 0 ? (
         <EmptyState

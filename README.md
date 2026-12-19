@@ -42,11 +42,15 @@ npm run lint
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
 | Liquid Glass look: floating blurred tab bar with an add button, glass and dark theme tokens, rows tinted with each service's colour | ✅ (the blur needs a development build; Expo Go and web show the translucent fill) |
+| Home quick actions (Scan receipt, AI Advisor, Calendar) and a "Highest: …/mo" smart insight | ✅ |
+| AI Advisor (Pro): ask about your subscriptions, answered by Claude from your own list | ✅ (needs Supabase, the `ai-advisor` function and an Anthropic API key: see below) |
+| Receipt scanning (Pro): photo or screenshot → a pre-filled subscription you check before saving | ✅ (same setup, `scan-receipt` function; the camera needs a phone) |
+| Insights: AI quota cards, 12-month forecast by category, what-if simulator | ✅ |
 
 ### Not built yet
 
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
-- **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
+- **Family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
 
 ## Cloud sync (Supabase)
 
@@ -175,6 +179,27 @@ Expensive Pro features are metered by the database, not the app, so a modified a
   from paywall_events group by trigger order by views desc;
   ```
 - Trial starts and conversions come from `purchase_events` (`INITIAL_PURCHASE` with `period_type = 'trial'`, then `RENEWAL`).
+
+### AI Advisor and receipt scanning
+
+Both run in Supabase Edge Functions (`ai-advisor`, `scan-receipt`) that call Claude with your Anthropic API key. The key is a Supabase secret and never reaches the app.
+
+1. Create an API key in the Claude Console (console.anthropic.com → API keys).
+2. Set it and deploy:
+   ```sh
+   supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+   supabase functions deploy ai-advisor
+   supabase functions deploy scan-receipt
+   supabase db push   # adds refund_feature
+   ```
+
+How a request goes:
+
+- The app sends the user's session. The function counts one use with `consume_feature` **as that user**, so Pro and the monthly allowance above are checked in the database; a free user gets `402`, a used-up allowance `429`.
+- Then it calls Claude (`claude-opus-5-5`). If the call fails or Claude declines, the use is given back (`refund_feature`, service role only) and the app says nothing was counted.
+- Server-side fallback is on: if the model declines a request for policy reasons, the API retries it on its default fallback model before giving up.
+- The advisor gets only names, categories, prices, cycles, dates and status, never notes, payment methods or links. Receipt images are sent to Claude and not stored by Renewly; the scan screen asks users to cover card numbers.
+- Receipts come back as structured JSON (`is_subscription`, `service_name`, `amount`, `currency`, `billing_cycle`, dates, `is_trial`). Fields the receipt doesn't show stay empty and the review form marks them; nothing is saved until the user taps Add subscription.
 
 ## How the money and dates work
 

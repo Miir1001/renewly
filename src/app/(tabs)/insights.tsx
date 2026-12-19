@@ -3,6 +3,9 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { AiQuota } from '../../components/ai/AiQuota';
+import { ForecastByCategory } from '../../components/insights/ForecastByCategory';
+import { WhatIfSimulator } from '../../components/insights/WhatIfSimulator';
 import { ProTeaser } from '../../components/ProTeaser';
 import { serviceColor } from '../../components/SubscriptionRow';
 import { radius, space, useTheme } from '../../components/theme';
@@ -89,6 +92,9 @@ export default function Insights() {
         ))}
       </Card>
 
+      <SectionHeader title="AI features" />
+      <AiQuota />
+
       <SectionHeader title="Forecast" />
       {canUse('spending_forecast') ? (
         <>
@@ -134,7 +140,7 @@ export default function Insights() {
               Scheduled renewals in {currency}; this month counts from today.
             </Text>
           </Card>
-
+          <ForecastByCategory subscriptions={subscriptions} currency={currency} today={today} />
         </>
       ) : (
         <ProTeaser
@@ -210,6 +216,9 @@ export default function Insights() {
           />
         </>
       )}
+
+      <SectionHeader title="What-if simulator" />
+      <WhatIfSimulator subscriptions={subscriptions} currency={currency} />
 
       <SectionHeader title="Suggestions" />
       {insights.length ? (
