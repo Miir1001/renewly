@@ -41,6 +41,7 @@ npm run lint
 | Languages: English, Uzbek, Russian (Settings, tabs and dialogs; other screens are English for now) | ✅ |
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
+| Liquid Glass look: floating blurred tab bar with an add button, glass and dark theme tokens, rows tinted with each service's colour | ✅ (the blur needs a development build; Expo Go and web show the translucent fill) |
 
 ### Not built yet
 

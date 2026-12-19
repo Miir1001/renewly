@@ -10,6 +10,7 @@ export const en = {
   'tabs.calendar': 'Calendar',
   'tabs.insights': 'Insights',
   'tabs.settings': 'Settings',
+  'tabs.add': 'Add subscription',
 
   'settings.title': 'Settings',
   'profile.edit': 'Edit profile',
@@ -104,6 +105,7 @@ export const uz: Strings = {
   'tabs.calendar': 'Taqvim',
   'tabs.insights': 'Tahlil',
   'tabs.settings': 'Sozlamalar',
+  'tabs.add': 'Obuna qo‘shish',
 
   'settings.title': 'Sozlamalar',
   'profile.edit': 'Profilni tahrirlash',
@@ -195,6 +197,7 @@ export const ru: Strings = {
   'tabs.calendar': 'Календарь',
   'tabs.insights': 'Аналитика',
   'tabs.settings': 'Настройки',
+  'tabs.add': 'Добавить подписку',
 
   'settings.title': 'Настройки',
   'profile.edit': 'Редактировать профиль',
