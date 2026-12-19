@@ -1,334 +1,251 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Platform, Share, Switch, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Linking, Platform, View } from 'react-native';
 
-import { space, useTheme } from '../../components/theme';
-import { Badge, Card, Chip, Divider, Field, LargeTitle, Row, Screen, SectionHeader, Text, Button } from '../../components/ui';
-import { requestNotificationPermission } from '../../lib/notifications';
-import { REMINDER_OPTIONS } from '../../lib/reminders';
-import { CURRENCIES } from '../../lib/money';
+import { OptionSheet } from '../../components/settings/OptionSheet';
+import { ProfileSection } from '../../components/settings/ProfileSection';
+import { SettingsGroup } from '../../components/settings/SettingsGroup';
+import { SettingsRow } from '../../components/settings/SettingsRow';
+import { space } from '../../components/theme';
+import { LargeTitle, Screen, Text } from '../../components/ui';
 import { formatSyncTime } from '../../lib/dates';
-import { FREE_SUBSCRIPTION_LIMIT } from '../../lib/types';
-import { describeStatus } from '../../pro/plans';
+import { CURRENCIES } from '../../lib/money';
+import { openPaywall } from '../../lib/nav';
+import { FREE_SUBSCRIPTION_LIMIT, type AppearancePreference, type LanguagePreference } from '../../lib/types';
+import { LANGUAGES, useT, type StringKey } from '../../i18n';
 import { usePro } from '../../pro/ProProvider';
+import { loadAccountDetails } from '../../settings/account';
+import { confirmAction, errorMessage, notify } from '../../settings/dialogs';
+import { PRIVACY_URL, SUPPORT_EMAIL, supportMailto, TERMS_URL } from '../../settings/links';
 import { isSyncConfigured } from '../../sync/supabase';
-import { useStore } from '../../state/store';
+import { useStore, type SyncStatus } from '../../state/store';
 
-function confirm(title: string, message: string, onOk: () => void) {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onOk();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Continue', style: 'destructive', onPress: onOk },
-  ]);
+const VERSION = Constants.expoConfig?.version ?? '1.0.0';
+
+type Sheet = 'appearance' | 'language' | 'currency' | null;
+
+function syncSummary(s: SyncStatus, t: ReturnType<typeof useT>['t'], heldBack: number): string {
+  if (s.state === 'syncing') return t('sync.syncing');
+  if (s.state === 'error') return t('sync.error');
+  if (heldBack) return t('sync.heldBack', { n: String(heldBack) });
+  if (s.state === 'idle' && s.lastSyncedAt) return t('sync.synced', { time: formatSyncTime(s.lastSyncedAt) });
+  return t('sync.waiting');
 }
 
-export default function Profile() {
-  const { c } = useTheme();
-  const { preferences, setPreferences, exportData, importData, reset, subscriptions, account, syncStatus, pendingChanges, heldBack, syncNow, signOut, deleteAccount } = useStore();
+/** Settings: profile, account, preferences, billing, privacy and support. */
+export default function SettingsScreen() {
+  const { t } = useT();
+  const { preferences, setPreferences, account, syncStatus, heldBack, signOut, deleteAccount } = useStore();
   const pro = usePro();
-  const [showCurrencies, setShowCurrencies] = useState(false);
-  const [importText, setImportText] = useState('');
-  const [showImport, setShowImport] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [avatar, setAvatar] = useState<{ userId: string; url: string | null } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [busy, setBusy] = useState<'logout' | 'delete' | null>(null);
 
-  const toggleOffset = (days: number) => {
-    const has = preferences.defaultReminderOffsets.includes(days);
-    setPreferences({
-      defaultReminderOffsets: has
-        ? preferences.defaultReminderOffsets.filter((d) => d !== days)
-        : [...preferences.defaultReminderOffsets, days].sort((a, b) => b - a),
-    });
-  };
+  const userId = account?.userId ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    loadAccountDetails()
+      .then((d) => live && setAvatar({ userId, url: d?.avatarUrl ?? null }))
+      .catch(() => live && setAvatar({ userId, url: null }));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  // Only the signed-in account's picture, never a previous one's.
+  const avatarUrl = avatar && avatar.userId === userId ? avatar.url : null;
+
+  const appearance = preferences.appearance ?? 'system';
+  const language = preferences.language ?? 'system';
+  const appearanceLabel = t(`appearance.${appearance}` as StringKey);
+  const languageLabel = language === 'system' ? t('language.system') : (LANGUAGES.find((l) => l.code === language)?.name ?? language);
+  const hour = `${String(preferences.reminderHour).padStart(2, '0')}:00`;
+
+  const restore = useCallback(async () => {
+    setRestoring(true);
+    try {
+      const res = await pro.restore();
+      if (!res.ok) notify(t('restore.failed'), res.message ?? undefined);
+      else if (res.active) notify(t('restore.restored'), t('restore.done'));
+      else notify(t('restore.nothing'), t('restore.none'));
+    } finally {
+      setRestoring(false);
+    }
+  }, [pro, t]);
+
+  const logOut = useCallback(async () => {
+    if (!(await confirmAction(t('logout.title'), t('logout.body'), t('row.logout'), t('common.cancel')))) return;
+    setBusy('logout');
+    try {
+      await signOut();
+    } catch (e) {
+      notify(t('logout.failed'), errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }, [signOut, t]);
+
+  const removeAccount = useCallback(async () => {
+    const body = [t('delete.body'), pro.status.active ? t('delete.pro') : '', account?.apple && Platform.OS === 'ios' ? t('delete.apple') : '']
+      .filter(Boolean)
+      .join(' ');
+    if (!(await confirmAction(t('delete.title'), body, t('delete.confirm'), t('common.cancel')))) return;
+    setBusy('delete');
+    try {
+      await deleteAccount();
+    } catch (e) {
+      notify(t('delete.failed'), errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }, [account, deleteAccount, pro.status.active, t]);
+
+  const openLink = (url: string) => Linking.openURL(url).catch((e) => notify(t('link.failed'), errorMessage(e)));
+
+  const name = preferences.name?.trim() || t('profile.fallbackName');
+  const proSubtitle = !pro.available
+    ? t('pro.notAvailable')
+    : pro.status.active
+      ? pro.status.billingIssue
+        ? t('pro.billingIssue')
+        : pro.status.expiresAt
+          ? t(pro.status.trial ? 'pro.trialEnds' : pro.status.willRenew ? 'pro.renews' : 'pro.ends', {
+              date: new Date(pro.status.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+            })
+          : t('pro.lifetime')
+      : t('pro.freePlan', { n: FREE_SUBSCRIPTION_LIMIT });
 
   return (
     <Screen>
-      <LargeTitle title="Profile" />
+      <LargeTitle title={t('settings.title')} />
 
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="person" size={26} color={c.accent} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="headline">{preferences.name || 'Your Renewly'}</Text>
-          {pro.status.active ? <Badge label="PRO" tone="success" /> : <Badge label="FREE" tone="neutral" />}
-        </View>
-        {!pro.status.active ? <Button title="Upgrade" kind="secondary" onPress={() => router.push('/pro')} /> : null}
-      </Card>
-
-      {pro.available ? (
-        <>
-          <SectionHeader title="Renewly Pro" />
-          <Card padded={false}>
-            {pro.status.active ? (
-              <>
-                <Row
-                  title={pro.status.billingIssue ? 'Payment problem' : 'Pro is active'}
-                  subtitle={
-                    pro.status.billingIssue
-                      ? 'The store couldn’t renew your subscription. Update your payment method to keep Pro.'
-                      : describeStatus(pro.status)
-                  }
-                  left={
-                    <Ionicons
-                      name={pro.status.billingIssue ? 'alert-circle-outline' : 'star-outline'}
-                      size={22}
-                      color={pro.status.billingIssue ? c.warning : c.accent}
-                    />
-                  }
-                  chevron
-                  onPress={() => router.push('/pro')}
-                />
-                <Divider inset={50} />
-                <Row
-                  title="Manage subscription"
-                  left={<Ionicons name="card-outline" size={20} color={c.accent} />}
-                  onPress={() => pro.manage()}
-                />
-              </>
-            ) : (
-              <Row
-                title="Restore purchases"
-                subtitle="Already subscribed on another device? Unlock Pro here."
-                left={<Ionicons name="refresh-outline" size={20} color={c.accent} />}
-                onPress={async () => {
-                  const res = await pro.restore();
-                  const title = res.ok ? (res.active ? 'Pro restored' : 'Nothing to restore') : 'Couldn’t restore';
-                  const msg = res.ok
-                    ? res.active
-                      ? 'Renewly Pro is unlocked on this device.'
-                      : 'No Renewly Pro subscription was found for this store account.'
-                    : (res.message ?? 'Please try again.');
-                  if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
-                  else Alert.alert(title, msg);
-                }}
-              />
-            )}
-          </Card>
-        </>
-      ) : null}
-
-      <Field
-        label="Name (optional)"
-        value={preferences.name ?? ''}
-        onChangeText={(name) => setPreferences({ name })}
-        placeholder="What should we call you?"
-        autoCapitalize="words"
+      <ProfileSection
+        name={name}
+        email={account?.email ?? (account ? t('profile.signedIn') : t('profile.localOnly'))}
+        avatarUrl={avatarUrl}
+        pro={pro.status.active}
+        planLabel={pro.status.active ? t('plan.pro') : t('plan.free')}
+        editLabel={t('profile.edit')}
+        onEdit={() => router.push('/settings/personal')}
       />
 
-      {isSyncConfigured ? (
-        <>
-          <SectionHeader title="Account & sync" />
-          <Card padded={false}>
-            {account ? (
-              <>
-                <Row
-                  title={account.email ?? 'Signed in'}
-                  subtitle={
-                    syncStatus.state === 'syncing'
-                      ? 'Syncing…'
-                      : syncStatus.state === 'error'
-                        ? `Couldn’t sync: ${syncStatus.message}`
-                        : syncStatus.state === 'idle' && syncStatus.lastSyncedAt
-                          ? `Synced ${formatSyncTime(syncStatus.lastSyncedAt)}${pendingChanges ? ` · ${pendingChanges} change${pendingChanges === 1 ? '' : 's'} waiting` : ''}`
-                          : 'Waiting to sync'
-                  }
-                  left={
-                    <Ionicons
-                      name={syncStatus.state === 'error' ? 'cloud-offline-outline' : 'cloud-done-outline'}
-                      size={22}
-                      color={syncStatus.state === 'error' ? c.warning : c.success}
-                    />
-                  }
-                />
-                {heldBack ? (
-                  <>
-                    <Divider inset={50} />
-                    <Row
-                      title={`${heldBack} ${heldBack === 1 ? 'subscription isn’t' : 'subscriptions aren’t'} backed up`}
-                      subtitle={
-                        pro.status.active
-                          ? 'Confirming your Pro purchase with your account. They’ll upload in a moment.'
-                          : `Your account is on the free plan, which keeps ${FREE_SUBSCRIPTION_LIMIT} active subscriptions. Upgrade to Pro to back up the rest; they stay on this device meanwhile.`
-                      }
-                      left={<Ionicons name="alert-circle-outline" size={22} color={c.warning} />}
-                      chevron={!pro.status.active}
-                      onPress={pro.status.active ? syncNow : () => router.push('/pro')}
-                    />
-                  </>
-                ) : null}
-                <Divider inset={50} />
-                <Row title="Sync now" left={<Ionicons name="sync-outline" size={20} color={c.accent} />} onPress={syncNow} />
-                <Divider inset={50} />
-                <Row
-                  title="Sign out"
-                  subtitle="Your data stays in your account and is removed from this device."
-                  left={<Ionicons name="log-out-outline" size={20} color={c.accent} />}
-                  onPress={() =>
-                    confirm('Sign out?', 'Your subscriptions stay in your account and are removed from this device.', () =>
-                      signOut().catch((e) => Alert.alert('Could not sign out', e instanceof Error ? e.message : String(e))),
-                    )
-                  }
-                />
-              </>
-            ) : (
-              <Row
-                title="Sign in to sync"
-                subtitle="Back up your subscriptions and use them on all your devices."
-                left={<Ionicons name="cloud-upload-outline" size={22} color={c.accent} />}
-                chevron
-                onPress={() => router.push('/account')}
-              />
-            )}
-          </Card>
-        </>
+      <SettingsGroup title={t('group.account')}>
+        <SettingsRow icon="person" tone="blue" title={t('row.personal')} onPress={() => router.push('/settings/personal')} />
+        {account ? (
+          <SettingsRow icon="shield-checkmark" tone="green" title={t('row.security')} onPress={() => router.push('/settings/security')} />
+        ) : null}
+        {isSyncConfigured ? (
+          account ? (
+            <SettingsRow
+              icon={syncStatus.state === 'error' || heldBack ? 'cloud-offline' : 'cloud-done'}
+              tone={syncStatus.state === 'error' || heldBack ? 'orange' : 'teal'}
+              title={t('row.sync')}
+              value={syncSummary(syncStatus, t, heldBack)}
+              onPress={() => router.push('/settings/sync')}
+            />
+          ) : (
+            <SettingsRow icon="cloud-upload" tone="teal" title={t('row.signIn')} subtitle={t('row.signIn.sub')} onPress={() => router.push('/account')} />
+          )
+        ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title={t('group.preferences')}>
+        <SettingsRow
+          icon="notifications"
+          tone="red"
+          title={t('row.notifications')}
+          value={preferences.notificationsEnabled ? t('notifications.on', { time: hour }) : t('notifications.off')}
+          onPress={() => router.push('/settings/notifications')}
+        />
+        <SettingsRow icon="cash" tone="green" title={t('row.currency')} value={preferences.currency} onPress={() => setSheet('currency')} />
+        <SettingsRow icon="language" tone="blue" title={t('row.language')} value={languageLabel} onPress={() => setSheet('language')} />
+        <SettingsRow icon="contrast" tone="gray" title={t('row.appearance')} value={appearanceLabel} onPress={() => setSheet('appearance')} />
+      </SettingsGroup>
+
+      <SettingsGroup title={t('group.billing')}>
+        <SettingsRow
+          icon="star"
+          tone={pro.status.billingIssue ? 'orange' : 'purple'}
+          title={t('row.pro')}
+          subtitle={proSubtitle}
+          value={pro.available ? (pro.status.active ? t('pro.manage.short') : t('pro.upgrade')) : undefined}
+          onPress={pro.available ? () => (pro.status.active ? router.push('/settings/subscription') : openPaywall('general')) : undefined}
+        />
+        {pro.available ? (
+          <SettingsRow icon="receipt" tone="gray" title={t('row.history')} onPress={() => router.push('/settings/history')} />
+        ) : null}
+        {pro.available ? (
+          <SettingsRow icon="refresh" tone="blue" title={t('row.restore')} loading={restoring} chevron={false} onPress={restore} />
+        ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title={t('group.privacy')}>
+        <SettingsRow icon="hand-left" tone="blue" title={t('row.privacy')} onPress={() => router.push('/settings/privacy')} />
+        <SettingsRow icon="link" tone="gray" title={t('row.connected')} onPress={() => router.push('/settings/connected')} />
+        <SettingsRow icon="download" tone="green" title={t('row.export')} onPress={() => router.push('/settings/data')} />
+        {SUPPORT_EMAIL ? (
+          <SettingsRow
+            icon="help-buoy"
+            tone="orange"
+            title={t('row.help')}
+            external
+            onPress={() => openLink(supportMailto(SUPPORT_EMAIL, VERSION, Platform.OS))}
+          />
+        ) : null}
+        {TERMS_URL ? <SettingsRow icon="document-text" tone="gray" title={t('row.terms')} external onPress={() => openLink(TERMS_URL)} /> : null}
+        {PRIVACY_URL ? (
+          <SettingsRow icon="lock-closed" tone="gray" title={t('row.privacyPolicy')} external onPress={() => openLink(PRIVACY_URL)} />
+        ) : null}
+      </SettingsGroup>
+
+      {account ? (
+        <SettingsGroup>
+          <SettingsRow icon="log-out" tone="gray" title={t('row.logout')} chevron={false} loading={busy === 'logout'} onPress={logOut} />
+          <SettingsRow icon="trash" destructive title={t('row.delete')} chevron={false} loading={busy === 'delete'} onPress={removeAccount} />
+        </SettingsGroup>
       ) : null}
 
-      <SectionHeader title="Preferences" />
-      <Card padded={false}>
-        <Row
-          title="Reporting currency"
-          subtitle="Totals are shown in this currency. Other currencies are listed separately, not converted."
-          right={<Text variant="headline" color={c.accent}>{preferences.currency}</Text>}
-          onPress={() => setShowCurrencies((v) => !v)}
-        />
-        {showCurrencies ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, padding: space.lg, paddingTop: 0 }}>
-            {CURRENCIES.map((cur) => (
-              <Chip
-                key={cur.code}
-                label={cur.code}
-                selected={preferences.currency === cur.code}
-                onPress={() => {
-                  setPreferences({ currency: cur.code });
-                  setShowCurrencies(false);
-                }}
-              />
-            ))}
-          </View>
-        ) : null}
-      </Card>
-
-      <SectionHeader title="Notifications" />
-      <Card padded={false}>
-        <Row
-          title="Renewal reminders"
-          subtitle={Platform.OS === 'web' ? 'Reminders work in the iOS and Android apps.' : undefined}
-          right={
-            <Switch
-              value={preferences.notificationsEnabled}
-              accessibilityLabel="Renewal reminders"
-              onValueChange={async (v) => {
-                if (v) await requestNotificationPermission();
-                setPreferences({ notificationsEnabled: v });
-              }}
-            />
-          }
-        />
-        <Divider />
-        <View style={{ padding: space.lg, gap: space.sm }}>
-          <Text variant="footnote" muted>
-            Default reminders for new subscriptions
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {REMINDER_OPTIONS.map((o) => (
-              <Chip key={o.days} label={o.label} selected={preferences.defaultReminderOffsets.includes(o.days)} onPress={() => toggleOffset(o.days)} />
-            ))}
-          </View>
-          <Text variant="footnote" muted style={{ marginTop: space.sm }}>
-            Reminder time
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {[8, 9, 12, 18, 20].map((h) => (
-              <Chip key={h} label={`${String(h).padStart(2, '0')}:00`} selected={preferences.reminderHour === h} onPress={() => setPreferences({ reminderHour: h })} />
-            ))}
-          </View>
-        </View>
-      </Card>
-
-      <SectionHeader title="Your data" />
-      <Card padded={false}>
-        <Row
-          title="Export backup"
-          subtitle={`${subscriptions.length} subscriptions as JSON`}
-          left={<Ionicons name="download-outline" size={20} color={c.accent} />}
-          onPress={() => Share.share({ title: 'Renewly backup', message: exportData() })}
-        />
-        <Divider inset={48} />
-        <Row title="Import backup" left={<Ionicons name="push-outline" size={20} color={c.accent} />} onPress={() => setShowImport((v) => !v)} />
-        {showImport ? (
-          <View style={{ padding: space.lg, paddingTop: 0, gap: space.sm }}>
-            <Field label="Paste backup JSON" value={importText} onChangeText={setImportText} multiline style={{ minHeight: 100 }} />
-            <Button
-              title="Replace my data with this backup"
-              kind="danger"
-              disabled={!importText.trim()}
-              onPress={() =>
-                confirm('Replace data?', 'Your current subscriptions will be replaced by the backup.', () => {
-                  try {
-                    importData(importText);
-                    setImportText('');
-                    setShowImport(false);
-                  } catch (e) {
-                    Alert.alert('Import failed', e instanceof Error ? e.message : 'Invalid backup');
-                  }
-                })
-              }
-            />
-          </View>
-        ) : null}
-        <Divider inset={48} />
-        <Row
-          title="Delete all data"
-          destructive
-          left={<Ionicons name="trash-outline" size={20} color={c.error} />}
-          onPress={() =>
-            confirm(
-              'Delete all subscriptions?',
-              account
-                ? 'This removes every subscription from this device and from your account. It cannot be undone.'
-                : 'This removes every subscription and setting from this device. It cannot be undone.',
-              reset,
-            )
-          }
-        />
-        {account ? (
-          <>
-            <Divider inset={48} />
-            <Row
-              title="Delete account"
-              subtitle="Permanently deletes your account and everything synced to it."
-              destructive
-              left={<Ionicons name="person-remove-outline" size={20} color={c.error} />}
-              onPress={() =>
-                confirm(
-                  'Delete your account?',
-                  `Your account and all synced data are deleted permanently. This cannot be undone.${
-                    pro.status.active ? ' Deleting your account doesn’t cancel Renewly Pro: cancel it in your store account settings.' : ''
-                  }${account.apple && Platform.OS === 'ios' ? ' Apple will then ask you to confirm, so Renewly can unlink your Apple Account.' : ''}`,
-                  () =>
-                    deleteAccount().catch((e) => Alert.alert('Could not delete account', e instanceof Error ? e.message : String(e))),
-                )
-              }
-            />
-          </>
-        ) : null}
-      </Card>
-
-      <SectionHeader title="Privacy" />
-      <Card style={{ gap: space.sm }}>
-        <Text variant="subhead" muted>
-          {account
-            ? 'Your subscriptions are stored on this device and in your Renewly account, which only you can read. Renewly never asks for bank logins or card numbers.'
-            : 'Your subscriptions are stored on this device only. Renewly never asks for bank logins or card numbers. Cloud sync is optional and needs sign-in.'}
+      <View style={{ alignItems: 'center', gap: 2, paddingBottom: space.lg }}>
+        <Text variant="footnote" muted>
+          Renewly
         </Text>
-      </Card>
+        <Text variant="caption" muted>
+          {t('common.version', { version: VERSION })}
+        </Text>
+      </View>
 
-      <Text variant="footnote" muted style={{ textAlign: 'center' }}>
-        Renewly 1.0.0
-      </Text>
+      <OptionSheet<AppearancePreference>
+        visible={sheet === 'appearance'}
+        title={t('row.appearance')}
+        hint={t('appearance.hint')}
+        options={(['system', 'light', 'dark'] as const).map((v) => ({ value: v, label: t(`appearance.${v}`) }))}
+        value={appearance}
+        onSelect={(v) => setPreferences({ appearance: v })}
+        onClose={() => setSheet(null)}
+        closeLabel={t('common.done')}
+      />
+      <OptionSheet<LanguagePreference>
+        visible={sheet === 'language'}
+        title={t('row.language')}
+        hint={t('language.hint')}
+        options={[{ value: 'system', label: t('language.system') }, ...LANGUAGES.map((l) => ({ value: l.code, label: l.name }))]}
+        value={language}
+        onSelect={(v) => setPreferences({ language: v })}
+        onClose={() => setSheet(null)}
+        closeLabel={t('common.done')}
+      />
+      <OptionSheet<string>
+        visible={sheet === 'currency'}
+        title={t('row.currency')}
+        hint={t('currency.hint')}
+        options={CURRENCIES.map((cur) => ({ value: cur.code, label: cur.code, detail: cur.name }))}
+        value={preferences.currency}
+        onSelect={(v) => setPreferences({ currency: v })}
+        onClose={() => setSheet(null)}
+        closeLabel={t('common.done')}
+      />
     </Screen>
   );
 }

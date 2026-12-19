@@ -8,7 +8,7 @@ import { revokeAppleSignIn, signOutOfProviders, usesAppleSignIn } from '../auth/
 import { anchorDayOf, rollForward } from '../lib/billing';
 import { todayISO } from '../lib/dates';
 import { syncReminders } from '../lib/notifications';
-import { FREE_SUBSCRIPTION_LIMIT, type Preferences, type Subscription } from '../lib/types';
+import { type AppearancePreference, type LanguagePreference, type Preferences, type Subscription } from '../lib/types';
 import { canAddSubscription } from '../pro/features';
 import { type LocalState, linkAccount, runSync } from '../sync/engine';
 import { SYNCED_PREFERENCE_KEYS } from '../sync/mapping';
@@ -302,7 +302,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const imported = normalise(migrateIds(state.subscriptions), todayISO()).map((s) => ({ ...s, updatedAt: now }));
     const removed = latest.current.subscriptions.filter((s) => !imported.some((i) => i.id === s.id));
     setSubscriptions(imported);
-    setPrefs((cur) => ({ ...DEFAULT_PREFERENCES, ...state.preferences, onboarded: true, pro: cur.pro }));
+    setPrefs((cur) => ({ ...DEFAULT_PREFERENCES, ...state.preferences, onboarded: true, pro: cur.pro, appearance: cur.appearance, language: cur.language }));
     setSync((s) =>
       s.userId
         ? {
@@ -324,14 +324,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSync((s) =>
       s.userId ? { ...s, dirtyIds: [], tombstones: [...s.tombstones, ...ids.map((id) => ({ id, deletedAt: now }))] } : s,
     );
-    // Pro belongs to the store account, not to this data, so it survives a reset.
-    if (!latest.current.sync.userId) setPrefs({ ...DEFAULT_PREFERENCES, pro: latest.current.preferences.pro });
+    // Only the subscriptions go: name, currency, reminders and the rest of the settings stay, so the user isn't sent back to onboarding.
   }, []);
 
   /** Removes all local data, e.g. after signing out (the account keeps its copy). */
   const clearDevice = useCallback(() => {
     setSubscriptions([]);
-    setPrefs(DEFAULT_PREFERENCES);
+    // Look and language belong to the device, so they stay after signing out.
+    setPrefs({ ...DEFAULT_PREFERENCES, appearance: latest.current.preferences.appearance, language: latest.current.preferences.language });
     setSync(EMPTY_SYNC_STATE);
     setSyncError(null);
     setHeldBack([]);
@@ -512,6 +512,16 @@ export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error('useStore must be used inside StoreProvider');
   return ctx;
+}
+
+/** The light/dark choice; 'system' outside the store (e.g. in tests). */
+export function useAppearance(): AppearancePreference {
+  return useContext(StoreContext)?.preferences.appearance ?? 'system';
+}
+
+/** The language choice; 'system' outside the store (e.g. in tests). */
+export function useLanguagePreference(): LanguagePreference {
+  return useContext(StoreContext)?.preferences.language ?? 'system';
 }
 
 export function useSubscription(id: string | undefined) {

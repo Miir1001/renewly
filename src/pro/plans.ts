@@ -174,3 +174,52 @@ export function describePurchaseError(err: unknown): string | null {
   }
   return e?.message || 'Something went wrong. Please try again.';
 }
+
+export interface PurchaseEntry {
+  productId: string;
+  /** "Annual", "Monthly", or the product id for anything else. */
+  title: string;
+  /** When this subscription first started. */
+  startedAt: string;
+  /** Start of the current or last billing period. */
+  periodStartedAt: string;
+  expiresAt: string | null;
+  status: 'trial' | 'active' | 'cancelled' | 'billing_issue' | 'refunded' | 'expired';
+  store: string;
+  sandbox: boolean;
+}
+
+/**
+ * The user's Renewly Pro purchases from RevenueCat's customer info, newest first:
+ * one entry per product, with when it started and its latest period. The store
+ * keeps the full receipt history (Apple and Google send receipts by email).
+ */
+export function purchaseHistory(info: Pick<CustomerInfo, 'subscriptionsByProductIdentifier'>): PurchaseEntry[] {
+  return Object.values(info.subscriptionsByProductIdentifier ?? {})
+    .map((s) => {
+      const id = s.productIdentifier;
+      const title = /annual|year/i.test(id) ? 'Annual' : /month/i.test(id) ? 'Monthly' : id;
+      const status: PurchaseEntry['status'] = s.refundedAt
+        ? 'refunded'
+        : !s.isActive
+          ? 'expired'
+          : s.billingIssuesDetectedAt
+            ? 'billing_issue'
+            : s.periodType === 'TRIAL'
+              ? 'trial'
+              : s.willRenew
+                ? 'active'
+                : 'cancelled';
+      return {
+        productId: id,
+        title,
+        startedAt: s.originalPurchaseDate ?? s.purchaseDate,
+        periodStartedAt: s.purchaseDate,
+        expiresAt: s.expiresDate,
+        status,
+        store: s.store,
+        sandbox: s.isSandbox,
+      };
+    })
+    .sort((a, b) => b.periodStartedAt.localeCompare(a.periodStartedAt));
+}
