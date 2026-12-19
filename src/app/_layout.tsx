@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Appearance, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useTheme } from '../components/theme';
@@ -11,6 +11,12 @@ import { StoreProvider, useStore } from '../state/store';
 function RootStack() {
   const { ready, preferences } = useStore();
   const { c, isDark } = useTheme();
+  const appearance = preferences.appearance ?? 'system';
+
+  // Tell iOS and Android too, so system pieces (alerts, date pickers, keyboard) match the chosen look.
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme?.(appearance === 'system' ? 'unspecified' : appearance);
+  }, [appearance]);
 
   if (!ready) {
     return (

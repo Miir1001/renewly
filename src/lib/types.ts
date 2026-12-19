@@ -78,6 +78,10 @@ export interface Preferences {
    */
   pro: boolean;
   name?: string;
+  /** Light, dark, or follow the phone's setting. Kept on this device only (not synced). */
+  appearance?: AppearancePreference;
 }
+
+export type AppearancePreference = 'system' | 'light' | 'dark';
 
 export const FREE_SUBSCRIPTION_LIMIT = 5;
