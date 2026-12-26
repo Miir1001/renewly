@@ -48,7 +48,7 @@ jest.mock('../state/store', () => ({ useStore: () => mockStore }));
 
 const FREE = { entitlements: { active: {} }, managementURL: null, requestDate: '2026-12-17T10:00:00Z' };
 const PRO = {
-  entitlements: { active: { pro: { willRenew: true, expirationDate: '2027-01-01T00:00:00Z', billingIssueDetectedAt: null, periodType: 'NORMAL', store: 'APP_STORE', isSandbox: false } } },
+  entitlements: { active: { pro_access: { willRenew: true, expirationDate: '2027-01-01T00:00:00Z', billingIssueDetectedAt: null, periodType: 'NORMAL', store: 'APP_STORE', isSandbox: false } } },
   managementURL: 'https://apps.apple.com/account/subscriptions',
   requestDate: '2026-12-17T10:00:05Z',
 };

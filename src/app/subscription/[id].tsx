@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { Alert, Linking, Platform, Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
 import { serviceColor } from '../../components/SubscriptionRow';
 import { space, useTheme } from '../../components/theme';
@@ -11,17 +11,12 @@ import { annualEquivalent, describeCycle, monthlyEquivalent, occurrencesBetween 
 import { addDays, daysBetween, formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { REMINDER_OPTIONS } from '../../lib/reminders';
+import { openPaywall } from '../../lib/nav';
+import { confirmAction } from '../../settings/dialogs';
 import { useStore, useSubscription } from '../../state/store';
 
 function confirm(title: string, message: string, ok: string, onOk: () => void) {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onOk();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: ok, style: 'destructive', onPress: onOk },
-  ]);
+  void confirmAction(title, message, ok, 'Cancel').then((yes) => yes && onOk());
 }
 
 export default function SubscriptionDetail() {
@@ -213,7 +208,7 @@ export default function SubscriptionDetail() {
               icon="play"
               kind="secondary"
               // A cancelled subscription counts towards the free plan again once reactivated.
-              onPress={() => (sub.status === 'cancelled' && !canAddMore ? router.push('/pro') : setStatus(sub.id, 'active'))}
+              onPress={() => (sub.status === 'cancelled' && !canAddMore ? openPaywall('unlimited_subscriptions') : setStatus(sub.id, 'active'))}
             />
           )}
           <Button

@@ -33,6 +33,22 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return asked.granted;
 }
 
+export type NotificationPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
+
+/** Whether the phone lets Renewly show reminders, without asking. */
+export async function notificationPermission(): Promise<NotificationPermission> {
+  if (!supported) return 'unsupported';
+  const p = await Notifications.getPermissionsAsync();
+  if (p.granted) return 'granted';
+  return p.canAskAgain ? 'undetermined' : 'denied';
+}
+
+/** How many reminders are scheduled on this phone right now. */
+export async function scheduledReminderCount(): Promise<number | null> {
+  if (!supported) return null;
+  return (await Notifications.getAllScheduledNotificationsAsync()).length;
+}
+
 /**
  * Local reminders are rebuilt from scratch whenever subscriptions or
  * preferences change, so edited billing dates never leave stale reminders.

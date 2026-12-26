@@ -1,5 +1,5 @@
-import { todayISO } from "../lib/dates";
-import { htmlToText, receiptQuery, type ReceiptEmail } from "./receipts";
+import { todayISO } from '../lib/dates';
+import { htmlToText, receiptQuery, type ReceiptEmail } from './receipts';
 
 /**
  * A minimal read-only Gmail client: searches for receipt emails and returns
@@ -7,7 +7,7 @@ import { htmlToText, receiptQuery, type ReceiptEmail } from "./receipts";
  * emails go straight from Google to the phone and are never stored.
  */
 
-const API = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 /** Enough for a year of receipts; the newest come first. */
 export const MAX_EMAILS = 300;
 const PARALLEL = 6;
@@ -36,22 +36,17 @@ export class GmailError extends Error {
   }
 }
 
-async function get<T>(
-  fetchFn: Fetch,
-  url: string,
-  token: string,
-  signal?: AbortSignal,
-): Promise<T> {
+async function get<T>(fetchFn: Fetch, url: string, token: string, signal?: AbortSignal): Promise<T> {
   const res = await fetchFn(url, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     signal,
   });
   if (!res.ok) {
     const message =
       res.status === 401
-        ? "Google signed you out. Please connect Gmail again."
+        ? 'Google signed you out. Please connect Gmail again.'
         : res.status === 403
-          ? "Google didn’t allow reading Gmail. Make sure you ticked the Gmail permission."
+          ? 'Google didn’t allow reading Gmail. Make sure you ticked the Gmail permission.'
           : `Gmail answered ${res.status}. Please try again.`;
     throw new GmailError(message, res.status);
   }
@@ -60,28 +55,22 @@ async function get<T>(
 
 /** Decodes Gmail's base64url body data as UTF-8. */
 export function decodeBody(data: string): string {
-  const b64 = data.replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  const b64 = data.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
   return utf8(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
 }
 
 /** UTF-8 bytes to a string, without relying on TextDecoder (not in every React Native engine). */
 function utf8(b: Uint8Array): string {
-  let out = "";
+  let out = '';
   for (let i = 0; i < b.length; ) {
     const x = b[i++];
     let cp: number;
     if (x < 0x80) cp = x;
-    else if (x >> 5 === 0x6 && i < b.length)
-      cp = ((x & 0x1f) << 6) | (b[i++] & 0x3f);
-    else if (x >> 4 === 0xe && i + 1 < b.length)
-      cp = ((x & 0x0f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f);
+    else if (x >> 5 === 0x6 && i < b.length) cp = ((x & 0x1f) << 6) | (b[i++] & 0x3f);
+    else if (x >> 4 === 0xe && i + 1 < b.length) cp = ((x & 0x0f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f);
     else if (x >> 3 === 0x1e && i + 2 < b.length)
-      cp =
-        ((x & 0x07) << 18) |
-        ((b[i++] & 0x3f) << 12) |
-        ((b[i++] & 0x3f) << 6) |
-        (b[i++] & 0x3f);
+      cp = ((x & 0x07) << 18) | ((b[i++] & 0x3f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f);
     else cp = 0xfffd;
     out += String.fromCodePoint(cp);
   }
@@ -100,22 +89,19 @@ function findPart(part: Part | undefined, type: string): Part | undefined {
 
 /** The email's text: the HTML part converted (receipts are laid out in HTML), else the plain-text part. */
 export function messageText(payload: Part | undefined): string {
-  const html = findPart(payload, "text/html");
+  const html = findPart(payload, 'text/html');
   if (html?.body?.data) return htmlToText(decodeBody(html.body.data));
-  const plain = findPart(payload, "text/plain");
-  return plain?.body?.data ? decodeBody(plain.body.data) : "";
+  const plain = findPart(payload, 'text/plain');
+  return plain?.body?.data ? decodeBody(plain.body.data) : '';
 }
 
 export function toReceiptEmail(m: Message): ReceiptEmail {
-  const header = (name: string) =>
-    m.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? "";
-  const date = m.internalDate
-    ? todayISO(new Date(Number(m.internalDate)))
-    : todayISO();
+  const header = (name: string) => m.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? '';
+  const date = m.internalDate ? todayISO(new Date(Number(m.internalDate))) : todayISO();
   return {
     id: m.id,
-    from: header("from"),
-    subject: header("subject"),
+    from: header('from'),
+    subject: header('subject'),
     date,
     text: messageText(m.payload),
   };
@@ -139,9 +125,9 @@ export async function fetchReceiptEmails(
   do {
     const params = new URLSearchParams({
       q: receiptQuery(),
-      maxResults: "100",
+      maxResults: '100',
     });
-    if (pageToken) params.set("pageToken", pageToken);
+    if (pageToken) params.set('pageToken', pageToken);
     const page = await get<{
       messages?: { id: string }[];
       nextPageToken?: string;
@@ -158,18 +144,11 @@ export async function fetchReceiptEmails(
   const worker = async () => {
     while (next < wanted.length) {
       const i = next++;
-      const m = await get<Message>(
-        fetchFn,
-        `${API}/${wanted[i]}?format=full`,
-        token,
-        opts.signal,
-      );
+      const m = await get<Message>(fetchFn, `${API}/${wanted[i]}?format=full`, token, opts.signal);
       emails[i] = toReceiptEmail(m);
       opts.onProgress?.(++done, wanted.length);
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(PARALLEL, wanted.length) }, worker),
-  );
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, wanted.length) }, worker));
   return emails;
 }

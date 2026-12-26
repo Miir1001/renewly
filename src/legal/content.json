@@ -1,0 +1,122 @@
+{
+  "updated": "2026-12-26",
+  "privacy": {
+    "title": "Privacy Policy",
+    "intro": "Renewly helps you keep track of your subscriptions. This policy explains what data the app handles, where it goes and the choices you have. In short: your subscriptions stay on your device unless you sign in, we never ask for bank logins or card numbers, and we don't sell your data or show ads.",
+    "sections": [
+      {
+        "heading": "What stays on your device",
+        "body": [
+          "The subscriptions you add (name, price, currency, billing cycle, dates, notes, payment method label and links), your settings and your reminders are stored on your device. If you never sign in, this data never leaves it, except as described under AI features and Exchange rates below.",
+          "Reminders are local notifications scheduled by your device. Renewly does not use push notifications."
+        ]
+      },
+      {
+        "heading": "If you sign in",
+        "body": [
+          "Signing in is optional. It backs up your subscriptions and syncs them across your devices. You can sign in with Apple, Google or a one-time code sent to your email.",
+          "When you sign in we store your account identifier, email address (or Apple's private relay address), the name your sign-in provider shares, your subscriptions and the synced settings (currency, name, default reminders and reminder time). This data is stored with Supabase, our database provider, and protected so that only your account can read or change it.",
+          "We also record which Pro screens you open and whether a purchase started, succeeded or was cancelled, so we can improve the app. These records are linked to your account and are never shared."
+        ]
+      },
+      {
+        "heading": "Purchases",
+        "body": [
+          "Renewly Pro is sold through the App Store. Apple handles payment; we never see your card details. We use RevenueCat to check whether your subscription is active. RevenueCat receives an anonymous app user ID (or your Renewly account ID if you're signed in) and your purchase history from Apple."
+        ]
+      },
+      {
+        "heading": "Gmail import",
+        "body": [
+          "If you choose Find them in Gmail, Renewly asks Google for read-only access to your Gmail. It searches only billing emails from the App Store, Google Play and known subscription services from the last 13 months, and reads them on your device to suggest subscriptions. The emails are never sent to our servers or stored, nothing is shared with anyone, and Renewly can't send, change or delete email. The access token is discarded after each import, and you can remove Renewly's access at any time at myaccount.google.com/permissions.",
+          "Renewly's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements."
+        ]
+      },
+      {
+        "heading": "AI features",
+        "body": [
+          "The AI Advisor and receipt scanning are Pro features that run only when you use them. When you ask the AI Advisor a question, the question and the name, category, price, billing cycle, next date and status of your subscriptions are sent to Anthropic, which provides the AI model. Notes, payment methods and links are not sent. When you scan a receipt, the photo is sent to Anthropic to read it. Renewly does not store the photo, and Anthropic does not use this data to train its models.",
+          "We count how many times you use each AI feature each month to apply the monthly allowance."
+        ]
+      },
+      {
+        "heading": "Exchange rates",
+        "body": [
+          "To convert totals between currencies, the app downloads daily exchange rates from our server or from ExchangeRate-API. These requests contain no personal data, but like any web request they reveal your IP address to the server."
+        ]
+      },
+      {
+        "heading": "What we don't do",
+        "body": [
+          "We don't ask for or store bank credentials, card numbers or passwords. We don't sell or rent your data, show ads, or track you across other companies' apps and websites."
+        ]
+      },
+      {
+        "heading": "Keeping and deleting your data",
+        "body": [
+          "Data on your device stays until you delete it (Settings → Export My Data → Delete all subscriptions) or delete the app. Synced data stays until you delete your account. You can delete your account at any time in Settings → Delete Account; this permanently removes your account and all of its synced data from our servers. If you signed in with Apple, this also revokes Renewly's access to your Apple ID.",
+          "You can export your data at any time as a spreadsheet (CSV) or a backup file (JSON)."
+        ]
+      },
+      {
+        "heading": "Children",
+        "body": [
+          "Renewly is not directed at children under 13, and we don't knowingly collect data from them."
+        ]
+      },
+      {
+        "heading": "Changes and contact",
+        "body": [
+          "If we change this policy, we'll update the date above and, for significant changes, tell you in the app.",
+          "Questions or requests about your data: {contact}."
+        ]
+      }
+    ]
+  },
+  "terms": {
+    "title": "Terms of Use",
+    "intro": "These terms apply to your use of Renewly. By using the app you agree to them. Apple's Standard Licensed Application End User License Agreement (https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) also applies; where the two differ, these terms add to it.",
+    "sections": [
+      {
+        "heading": "The app",
+        "body": [
+          "Renewly helps you track subscriptions you enter yourself. It doesn't connect to your bank and can't cancel or change subscriptions for you. Amounts, dates, reminders, totals and converted amounts are estimates based on what you enter and on published exchange rates; always check with the provider before you rely on them."
+        ]
+      },
+      {
+        "heading": "Renewly Pro",
+        "body": [
+          "Renewly Pro is an auto-renewable subscription, billed monthly or yearly through your Apple ID. Payment is charged when you confirm the purchase. The subscription renews automatically at the same price for the same period unless you turn off auto-renew at least 24 hours before the end of the current period; your account is charged for renewal within the 24 hours before the period ends.",
+          "If a free trial is offered, it's available once. Unless you cancel at least 24 hours before the trial ends, the subscription starts and you're charged. Any unused part of a trial ends when you buy a subscription.",
+          "You can manage or cancel your subscription in your device's Settings → Apple ID → Subscriptions. Refunds are handled by Apple under its policies.",
+          "The free plan lets you track up to 5 subscriptions. Pro features and monthly allowances are described on the Pro screen and may change; changes never shorten a period you've already paid for."
+        ]
+      },
+      {
+        "heading": "AI features",
+        "body": [
+          "AI Advisor answers and scanned receipts are generated automatically and may be wrong or incomplete. They are general information, not financial advice. Review a scanned receipt before saving it."
+        ]
+      },
+      {
+        "heading": "Your account and data",
+        "body": [
+          "You're responsible for the information you enter and for keeping access to your email and sign-in accounts secure. You can delete your account and data at any time, as described in the Privacy Policy. Don't use Renewly to break the law or to interfere with the service."
+        ]
+      },
+      {
+        "heading": "No warranty and limits of liability",
+        "body": [
+          "Renewly is provided \"as is\". To the extent the law allows, we aren't liable for missed renewals, charges, or decisions made using the app, or for losses caused by services we rely on. Nothing in these terms limits rights you have under the law of your country that can't be limited."
+        ]
+      },
+      {
+        "heading": "Changes and contact",
+        "body": [
+          "We may update these terms; the date above shows the latest version, and continuing to use the app means you accept it.",
+          "Questions: {contact}."
+        ]
+      }
+    ]
+  }
+}
