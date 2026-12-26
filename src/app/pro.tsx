@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { radius, space, useTheme } from '../components/theme';
 import { Badge, Button, Card, Text, type IconName } from '../components/ui';
@@ -9,6 +9,8 @@ import { FREE_SUBSCRIPTION_LIMIT } from '../lib/types';
 import { paywallCopy, paywallTrigger, type PaywallTrigger } from '../pro/features';
 import { ctaTitle, describeStatus, planTag, planTerms, type PlanOption } from '../pro/plans';
 import { usePro } from '../pro/ProProvider';
+import { notify } from '../settings/dialogs';
+import { openLegal } from '../settings/links';
 import { useStore } from '../state/store';
 import { logPaywallEvent } from '../sync/supabase';
 
@@ -66,18 +68,11 @@ const FLAGSHIP: Flagship[] = [
   },
 ];
 
-const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL;
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL;
 const STORE_ACCOUNT = Platform.select({
   ios: 'Apple Account',
   android: 'Google Play account',
   default: 'store account',
 });
-
-function notify(title: string, message: string) {
-  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-  else Alert.alert(title, message);
-}
 
 /**
  * The paywall, and the Pro status screen for subscribers. Opened with
@@ -306,8 +301,8 @@ function capitalise(s: string) {
 function FooterLinks({ onRestore, restoring }: { onRestore?: () => void; restoring: boolean }) {
   const { c } = useTheme();
   const links: [string, () => void][] = [[restoring ? 'Restoring…' : 'Restore purchases', () => onRestore?.()]];
-  if (TERMS_URL) links.push(['Terms of Use', () => Linking.openURL(TERMS_URL)]);
-  if (PRIVACY_URL) links.push(['Privacy Policy', () => Linking.openURL(PRIVACY_URL)]);
+  links.push(['Terms of Use', () => void openLegal('terms').catch(() => undefined)]);
+  links.push(['Privacy Policy', () => void openLegal('privacy').catch(() => undefined)]);
   return (
     <View
       style={{

@@ -2,35 +2,41 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
 
+import { LiquidGlassTabBar } from '../../components/LiquidGlassTabBar';
 import { useTheme } from '../../components/theme';
 import type { IconName } from '../../components/ui';
+import { useT, type StringKey } from '../../i18n';
 
-const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
-  { name: 'index', title: 'Home', icon: 'home-outline', iconActive: 'home' },
-  { name: 'subscriptions', title: 'Subs', icon: 'layers-outline', iconActive: 'layers' },
-  { name: 'calendar', title: 'Calendar', icon: 'calendar-outline', iconActive: 'calendar' },
-  { name: 'insights', title: 'Insights', icon: 'pie-chart-outline', iconActive: 'pie-chart' },
-  { name: 'profile', title: 'Profile', icon: 'person-circle-outline', iconActive: 'person-circle' },
+const TABS: { name: string; title: StringKey; icon: IconName; iconActive: IconName }[] = [
+  { name: 'index', title: 'tabs.home', icon: 'home-outline', iconActive: 'home' },
+  { name: 'subscriptions', title: 'tabs.subs', icon: 'layers-outline', iconActive: 'layers' },
+  { name: 'calendar', title: 'tabs.calendar', icon: 'calendar-outline', iconActive: 'calendar' },
+  { name: 'insights', title: 'tabs.insights', icon: 'pie-chart-outline', iconActive: 'pie-chart' },
+  { name: 'profile', title: 'tabs.settings', icon: 'settings-outline', iconActive: 'settings' },
 ];
+
+const ICONS = Object.fromEntries(TABS.map((t) => [t.name, { icon: t.icon, iconActive: t.iconActive }]));
 
 export default function TabLayout() {
   const { c } = useTheme();
+  const { t } = useT();
   return (
     <Tabs
+      tabBar={(props) => <LiquidGlassTabBar {...props} icons={ICONS} addLabel={t('tabs.add')} />}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.accent,
         tabBarInactiveTintColor: c.textSecondary,
-        tabBarStyle: { backgroundColor: c.card, borderTopColor: c.border },
+        sceneStyle: { backgroundColor: c.surface },
       }}
     >
-      {TABS.map((t) => (
+      {TABS.map((tab) => (
         <Tabs.Screen
-          key={t.name}
-          name={t.name}
+          key={tab.name}
+          name={tab.name}
           options={{
-            title: t.title,
-            tabBarIcon: ({ color, focused, size }) => <Ionicons name={focused ? t.iconActive : t.icon} size={size} color={color as string} />,
+            title: t(tab.title),
+            tabBarIcon: ({ color, focused, size }) => <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color as string} />,
           }}
         />
       ))}
