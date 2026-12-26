@@ -17,6 +17,14 @@ Everything App Store Connect asks for, ready to copy. Steps marked **(you)** nee
    npx eas-cli env:set --environment production --name EXPO_PUBLIC_PRIVACY_URL --value https://…/privacy.html --visibility plaintext
    npx eas-cli env:set --environment production --name EXPO_PUBLIC_TERMS_URL --value https://…/terms.html --visibility plaintext
    ```
+   **Crash reports (recommended):** create a free account at sentry.io, then a React Native project called `renewly`. Copy its DSN, and create an auth token under Settings → Auth Tokens (it uploads source maps so reports show real code lines):
+   ```bash
+   npx eas-cli env:set --environment production --name EXPO_PUBLIC_SENTRY_DSN --value https://…ingest.sentry.io/… --visibility plaintext
+   npx eas-cli env:set --environment production --name SENTRY_ORG --value your-sentry-org --visibility plaintext
+   npx eas-cli env:set --environment production --name SENTRY_PROJECT --value renewly --visibility plaintext
+   npx eas-cli env:set --environment production --name SENTRY_AUTH_TOKEN --value sntrys_… --visibility secret
+   ```
+   Do the same for `preview` to get reports from TestFlight builds. Without the DSN, crash reporting stays off.
    The Supabase URL and public key are already in `eas.json`. Google sign-in is optional: add `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` the same way once it's set up (README → Sign in with Apple and Google); without them the Google button is hidden.
 5. **Subscriptions** (README → Pro subscriptions): in App Store Connect create the group "Renewly Pro" with `renewly_pro_annual` ($19.99/year, 7-day free trial) and `renewly_pro_monthly` ($2.99/month); in RevenueCat the entitlement `pro_access` and the `default` offering. Each subscription needs a display name, description and a **review screenshot** of the paywall.
 6. **Legal and support pages:** run `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, then drag the `legal-site` folder onto app.netlify.com/drop (or any static host). Use its `privacy.html`, `terms.html` and `index.html` (support) URLs below and in step 4.
@@ -94,6 +102,7 @@ App Store Connect → App Privacy → Get Started. **Data used to track you: No.
 | Purchases → Purchase History | App Functionality | RevenueCat checks your Pro subscription |
 | Financial Info → Other Financial Info | App Functionality | The subscriptions and prices you enter, when synced |
 | Usage Data → Product Interaction | Analytics | Paywall views and purchase steps |
+| Diagnostics → Crash Data | App Functionality | Crash reports (Sentry). **Not linked** to the user |
 | User Content → Photos or Videos | App Functionality | Receipt photos, sent for reading and not stored |
 | User Content → Other User Content | App Functionality | AI Advisor questions |
 

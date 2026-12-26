@@ -191,7 +191,7 @@ export default function SettingsScreen() {
             tone="orange"
             title={t('row.help')}
             external
-            onPress={() => openLink(supportMailto(SUPPORT_EMAIL, VERSION, Platform.OS))}
+            onPress={() => openLink(supportMailto(SUPPORT_EMAIL!, VERSION, Platform.OS))}
           />
         ) : null}
         <SettingsRow
