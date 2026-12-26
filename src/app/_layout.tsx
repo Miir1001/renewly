@@ -7,12 +7,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../components/theme';
 import { WebDialogHost } from '../components/WebDialog';
 import { useT } from '../i18n';
+import { initCrashReporting, withCrashReporting } from '../lib/crash';
 import { FxProvider } from '../fx/FxProvider';
 import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
 
 /** Settings sub-screens; each sets its own translated title. */
 const SETTINGS_SCREENS = ['personal', 'security', 'sync', 'notifications', 'subscription', 'history', 'privacy', 'connected', 'data'];
+
+initCrashReporting();
 
 function RootStack() {
   const { ready, preferences } = useStore();
@@ -63,7 +66,7 @@ function RootStack() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
@@ -76,3 +79,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default withCrashReporting(RootLayout);

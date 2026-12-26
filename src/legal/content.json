@@ -46,6 +46,12 @@
         ]
       },
       {
+        "heading": "Crash reports",
+        "body": [
+          "If the app crashes or hits an unexpected error, it sends a crash report to Sentry, our error-monitoring provider, so we can fix it. A report contains the error, where in the app it happened, your device model, operating system and app version. It does not contain your account, email, name or subscriptions, and it isn't used to track you."
+        ]
+      },
+      {
         "heading": "What we don't do",
         "body": [
           "We don't ask for or store bank credentials, card numbers or passwords. We don't sell or rent your data, show ads, or track you across other companies' apps and websites."

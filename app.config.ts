@@ -70,6 +70,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Android needs no plugin (Google matches the app's signing certificate);
       // iOS needs the URL scheme, so add it once there's an iOS client id.
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }] as [string, object]] : []),
+      // Uploads source maps and debug symbols so crash reports show real file names and lines.
+      // Needs SENTRY_ORG, SENTRY_PROJECT and the secret SENTRY_AUTH_TOKEN in EAS; skipped without them.
+      ...(process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
+        ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }] as [string, object]]
+        : []),
     ],
   };
 };

@@ -8,6 +8,8 @@ This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for
 
 [`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.
 
+Crash reports go to Sentry once `EXPO_PUBLIC_SENTRY_DSN` is set (`src/lib/crash.ts`): errors only, no account, email or subscription data, and URLs lose their query strings. They're off in development and on the web.
+
 The Privacy Policy and Terms of Use are built into the app (Settings and the paywall link to them) and published as web pages with `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, from the same text in `src/legal/content.json`. Set `EXPO_PUBLIC_PRIVACY_URL` and `EXPO_PUBLIC_TERMS_URL` to the hosted pages to open those instead.
 
 ## Run it
