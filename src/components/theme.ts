@@ -6,7 +6,7 @@ const light = {
   background: '#FFFFFF',
   surface: '#F5F6F8',
   card: '#FFFFFF',
-  border: '#E6E8EC',
+  border: 'rgba(23, 25, 29, 0.08)',
   text: '#17191D',
   textSecondary: '#777F8B',
   accent: '#3478F6',
@@ -18,29 +18,42 @@ const light = {
   error: '#E05B60',
   errorSoft: '#FCEBEC',
   onAccent: '#FFFFFF',
+  /** Liquid Glass: translucent fill and hairline edge for floating bars and sheets. */
+  glassFill: 'rgba(255, 255, 255, 0.74)',
+  glassBorder: 'rgba(255, 255, 255, 0.88)',
+  glassActive: 'rgba(23, 25, 29, 0.08)',
+  /** How strongly a service's colour tints its row. */
+  tint: 0.08,
 };
 
 const dark: typeof light = {
   background: '#000000',
-  surface: '#0E0F12',
-  card: '#17191D',
-  border: '#26292F',
+  surface: '#0B0C0F',
+  card: '#16181D',
+  border: 'rgba(255, 255, 255, 0.09)',
   text: '#F5F6F8',
-  textSecondary: '#8D95A1',
-  accent: '#4A8BFF',
+  textSecondary: '#98A0AD',
+  accent: '#4C8DF6',
   accentSoft: '#14233F',
-  success: '#3DBE82',
+  success: '#34C77B',
   successSoft: '#10291D',
-  warning: '#F0B357',
+  warning: '#F0B44C',
   warningSoft: '#33260F',
-  error: '#F0767A',
+  error: '#F06A6F',
   errorSoft: '#3A1719',
   onAccent: '#FFFFFF',
+  glassFill: 'rgba(28, 30, 36, 0.76)',
+  glassBorder: 'rgba(255, 255, 255, 0.16)',
+  glassActive: 'rgba(255, 255, 255, 0.14)',
+  tint: 0.16,
 };
 
 export type Palette = typeof light;
 
-export const radius = { sm: 10, md: 14, lg: 18, xl: 22 };
+export const radius = { sm: 10, md: 14, lg: 18, xl: 22, sheet: 28, pill: 999 };
+
+/** Room to leave under scrolling content for the floating tab bar. */
+export const FLOATING_BAR_SPACE = 104;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
 export const type = {
@@ -61,4 +74,11 @@ export function useTheme() {
   const choice = useAppearance();
   const isDark = choice === 'system' ? system === 'dark' : choice === 'dark';
   return { c: isDark ? dark : light, isDark };
+}
+
+/** `#RRGGBB` with an alpha, as rgba(); other colour strings are returned as they are. */
+export function withAlpha(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return hex;
+  return `rgba(${parseInt(m[1]!, 16)}, ${parseInt(m[2]!, 16)}, ${parseInt(m[3]!, 16)}, ${alpha})`;
 }

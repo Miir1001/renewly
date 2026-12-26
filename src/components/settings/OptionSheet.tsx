@@ -41,8 +41,8 @@ export function OptionSheet<T extends string>({
         accessibilityViewIsModal
         style={{
           backgroundColor: c.surface,
-          borderTopLeftRadius: radius.xl,
-          borderTopRightRadius: radius.xl,
+          borderTopLeftRadius: radius.sheet,
+          borderTopRightRadius: radius.sheet,
           paddingTop: space.sm,
           paddingBottom: insets.bottom + space.lg,
           maxHeight: '80%',

@@ -8,6 +8,7 @@ import { shortCycle } from '../lib/billing';
 import { daysBetween, type ISODate, relativeDays } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import type { Subscription } from '../lib/types';
+import { useTheme, withAlpha } from './theme';
 import { Badge, Monogram, Row, Text } from './ui';
 
 export function serviceColor(s: Subscription) {
@@ -28,6 +29,8 @@ export function SubscriptionRow({
   amountMinor?: number;
   showCycle?: boolean;
 }) {
+  const { c } = useTheme();
+  const color = serviceColor(sub);
   const when = date ?? sub.nextDate;
   const days = daysBetween(today, when);
   let subtitle: string;
@@ -39,10 +42,12 @@ export function SubscriptionRow({
     subtitle = `${sub.isTrial ? 'Trial ends' : 'Renews'} ${phrase}`;
   }
 
+  // Ambient tint: each active row picks up a wash of its service's colour.
   return (
+    <View style={{ backgroundColor: sub.status === 'active' ? withAlpha(color, c.tint) : 'transparent' }}>
     <Row
       onPress={() => router.push(`/subscription/${sub.id}`)}
-      left={<Monogram name={sub.name} color={serviceColor(sub)} />}
+      left={<Monogram name={sub.name} color={color} />}
       title={sub.name}
       subtitle={subtitle}
       right={
@@ -57,12 +62,15 @@ export function SubscriptionRow({
           </Text>
           {sub.status === 'active' && sub.isTrial ? (
             <Badge label="Trial" tone="warning" />
-          ) : sub.status === 'active' && days >= 0 && days <= 3 ? (
-            <Badge label={days === 0 ? 'Today' : `${days}d`} tone="info" />
+          ) : sub.status === 'active' && days >= 0 && days <= 14 ? (
+            <Text variant="caption" color={days <= 3 ? c.error : c.textSecondary}>
+              {days === 0 ? 'Today' : `in ${days}d`}
+            </Text>
           ) : null}
         </View>
       }
     />
+    </View>
   );
 }
 

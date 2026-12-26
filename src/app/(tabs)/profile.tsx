@@ -17,7 +17,7 @@ import { LANGUAGES, useT, type StringKey } from '../../i18n';
 import { usePro } from '../../pro/ProProvider';
 import { loadAccountDetails } from '../../settings/account';
 import { confirmAction, errorMessage, notify } from '../../settings/dialogs';
-import { PRIVACY_URL, SUPPORT_EMAIL, supportMailto, TERMS_URL } from '../../settings/links';
+import { openLegal, SUPPORT_EMAIL, supportMailto } from '../../settings/links';
 import { isSyncConfigured } from '../../sync/supabase';
 import { useStore, type SyncStatus } from '../../state/store';
 
@@ -194,10 +194,18 @@ export default function SettingsScreen() {
             onPress={() => openLink(supportMailto(SUPPORT_EMAIL, VERSION, Platform.OS))}
           />
         ) : null}
-        {TERMS_URL ? <SettingsRow icon="document-text" tone="gray" title={t('row.terms')} external onPress={() => openLink(TERMS_URL)} /> : null}
-        {PRIVACY_URL ? (
-          <SettingsRow icon="lock-closed" tone="gray" title={t('row.privacyPolicy')} external onPress={() => openLink(PRIVACY_URL)} />
-        ) : null}
+        <SettingsRow
+          icon="document-text"
+          tone="gray"
+          title={t('row.terms')}
+          onPress={() => openLegal('terms').catch((e) => notify(t('link.failed'), errorMessage(e)))}
+        />
+        <SettingsRow
+          icon="lock-closed"
+          tone="gray"
+          title={t('row.privacyPolicy')}
+          onPress={() => openLegal('privacy').catch((e) => notify(t('link.failed'), errorMessage(e)))}
+        />
       </SettingsGroup>
 
       {account ? (
