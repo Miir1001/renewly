@@ -39,6 +39,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       usesAppleSignIn: true,
       // Only standard HTTPS encryption, so App Store Connect doesn't ask about export compliance on every build.
       infoPlist: { ...config.ios?.infoPlist, ITSAppUsesNonExemptEncryption: false },
+      // Apple's required-reason APIs that React Native and AsyncStorage use (App Store Connect rejects builds without them).
+      // Expo's own modules add theirs. No tracking: Renewly shows no ads and links no data across apps.
+      privacyManifests: {
+        NSPrivacyTracking: false,
+        NSPrivacyTrackingDomains: [],
+        NSPrivacyAccessedAPITypes: [
+          { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+          { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1'] },
+          { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
+          { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1'] },
+        ],
+      },
     },
     android: { ...config.android, ...(id ? { package: id } : {}) },
     // EAS writes the project id here on `eas init`; it can also come from the environment.

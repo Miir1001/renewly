@@ -4,6 +4,12 @@
 
 This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for iOS, Android and web. It works fully offline on the device. Signing in with an email code turns on cloud sync through Supabase (optional).
 
+## Releasing to the App Store
+
+[`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.
+
+The Privacy Policy and Terms of Use are built into the app (Settings and the paywall link to them) and published as web pages with `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, from the same text in `src/legal/content.json`. Set `EXPO_PUBLIC_PRIVACY_URL` and `EXPO_PUBLIC_TERMS_URL` to the hosted pages to open those instead.
+
 ## Run it
 
 ```bash
@@ -109,7 +115,12 @@ Row Level Security is on for every table: users can only read and write their ow
 
 ## Sign in with Apple and Google
 
-The sign-in screen offers **Sign in with Apple** on iOS and **Continue with Google** on iOS and Android, above the email code. Both use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. A button only shows when the build supports it: web keeps the email code, Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+The sign-in screen offers **Continue with Apple** and **Continue with Google** above the email code. There is no separate sign-up: the first sign-in with Apple, Google or an email code creates the account, and later ones sign in to it. On the welcome screen, "I already have an account" opens the same screen.
+
+- **iPhone and Android** use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+- **Web** sends the browser to Google or Apple through Supabase and back to the page the user started on, where the app finishes signing in (PKCE). If the user cancels or the provider refuses, the sign-in screen says so.
+
+A button only shows once its setup below is done; until then the email code is offered alone. Google and Apple share the user's name, which fills in their profile name if it's empty.
 
 Supabase links sign-ins with the same verified email to one account. Someone who chooses Apple's "Hide My Email" gets a relay address, so that's a separate account from their email sign-in.
 
@@ -136,6 +147,12 @@ Supabase links sign-ins with the same verified email to one account. Someone who
 3. Build the app with the variables set (`npx expo run:ios`, `npx expo run:android` or `eas build`). Expo Go hides the Google button.
 
 Signing out also signs out of Google on the device, so the next sign-in shows the account picker.
+
+**Web** (Google and Apple):
+
+1. Supabase → Authentication → URL Configuration: set **Site URL** to where the web app is hosted and add it to **Redirect URLs** (for example `https://renewly.example/**`, plus `http://localhost:8081/**` for `npx expo start --web`). Supabase only sends users back to these.
+2. **Google:** in Google Cloud Console, open the **Web application** client from step 1 above and add `https://<project-ref>.supabase.co/auth/v1/callback` under **Authorized redirect URIs**. Nothing else changes: the web button shows whenever `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set.
+3. **Apple:** Apple Developer → Identifiers → **+** → **Services IDs**, for example `app.renewly.web`. Turn on **Sign in with Apple**, choose the `app.renewly` App ID, add the domain `<project-ref>.supabase.co` and the return URL `https://<project-ref>.supabase.co/auth/v1/callback`. Then in Supabase → Sign In / Providers → **Apple**, add the Services ID to **Client IDs** (after `app.renewly`) and fill in **Secret Key (for OAuth)** with the secret Supabase's Apple page generates from your Sign in with Apple key (`.p8`). Apple makes these secrets expire after at most six months, so renew it before then. Finally set `EXPO_PUBLIC_APPLE_SERVICES_ID=app.renewly.web` to show the button.
 
 ## Pro subscriptions (RevenueCat)
 
