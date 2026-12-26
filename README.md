@@ -4,6 +4,22 @@
 
 This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for iOS, Android and web. It works fully offline on the device. Signing in with an email code turns on cloud sync through Supabase (optional).
 
+## Try it on your iPhone for free
+
+Without the paid Apple Developer Program, a Mac can install Renewly on your own iPhone with a free Apple ID:
+
+1. Install **Xcode** from the Mac App Store, open it once, and add your Apple ID in Xcode → Settings → Accounts.
+2. On the iPhone, turn on Settings → Privacy & Security → **Developer Mode** (it restarts), then connect it to the Mac with a cable and tap **Trust**.
+3. In the project folder:
+   ```bash
+   npm install
+   RENEWLY_APP_ID=com.yourname.renewly npm run ios:free
+   ```
+   Pick your iPhone when asked. If Xcode says signing needs a team, open `ios/Renewly.xcworkspace`, select the Renewly target → Signing & Capabilities → Team → your name (Personal Team), and run the command again.
+4. On the iPhone, open Settings → General → VPN & Device Management → your Apple ID → **Trust**, then open Renewly.
+
+`npm run ios:free` sets `RENEWLY_FREE_SIGNING=1`, which leaves out what a free Apple ID can't sign: Sign in with Apple (the button is hidden; email sign-in still works) and push notifications (reminders still work: they're local). It's a Release build, so it runs without the Mac. Apple's limits for free signing: the app stops opening after **7 days** (run the command again to renew it), and up to 3 such apps per device. In-app purchases can't be tested this way.
+
 ## Releasing to the App Store
 
 [`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.

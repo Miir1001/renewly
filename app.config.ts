@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { type ConfigPlugin, withEntitlementsPlist } from 'expo/config-plugins';
 
 /**
  * Extends app.json with the sign-in settings that depend on environment
@@ -26,17 +27,40 @@ export function appId(value: string | undefined): string | undefined {
   return id;
 }
 
+/**
+ * RENEWLY_FREE_SIGNING=1 makes a build a free Apple ID can sign in Xcode
+ * (a "Personal Team"): those can't use Sign in with Apple or push
+ * notifications, so both capabilities are left out. Reminders still work,
+ * because they're local notifications. Never for App Store builds.
+ */
+export function freeSigning(value: string | undefined): boolean {
+  return value === '1' || value === 'true';
+}
+
+/**
+ * Removes the capabilities a free Apple ID can't sign: push (added by
+ * expo-notifications; Renewly only schedules local notifications) and Sign
+ * in with Apple (Expo adds it whenever expo-apple-authentication is installed).
+ */
+const withoutPaidCapabilities: ConfigPlugin = (config) =>
+  withEntitlementsPlist(config, (c) => {
+    delete c.modResults['aps-environment'];
+    delete c.modResults['com.apple.developer.applesignin'];
+    return c;
+  });
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const iosUrlScheme = googleIosUrlScheme(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
   const id = appId(process.env.RENEWLY_APP_ID);
-  return {
+  const free = freeSigning(process.env.RENEWLY_FREE_SIGNING);
+  const result: ExpoConfig = {
     ...config,
     name: config.name ?? 'Renewly',
     slug: config.slug ?? 'renewly',
     ios: {
       ...config.ios,
       ...(id ? { bundleIdentifier: id } : {}),
-      usesAppleSignIn: true,
+      usesAppleSignIn: !free,
       // Only standard HTTPS encryption, so App Store Connect doesn't ask about export compliance on every build.
       infoPlist: { ...config.ios?.infoPlist, ITSAppUsesNonExemptEncryption: false },
       // Apple's required-reason APIs that React Native and AsyncStorage use (App Store Connect rejects builds without them).
@@ -57,7 +81,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...(process.env.EAS_PROJECT_ID ? { extra: { ...config.extra, eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
     plugins: [
       ...(config.plugins ?? []),
-      'expo-apple-authentication',
+      ...(free ? [] : ['expo-apple-authentication']),
       // Receipt scanning: the permission prompts iOS shows. No microphone: only photos are taken.
       [
         'expo-image-picker',
@@ -77,4 +101,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : []),
     ],
   };
+  // Applied before the plugins listed above, so its change to the entitlements runs after theirs.
+  return free ? withoutPaidCapabilities(result) : result;
 };

@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
@@ -114,6 +115,8 @@ export async function isAppleSignInAvailable(): Promise<boolean> {
   if (!supabase) return false;
   if (isWeb()) return !!appleServicesId();
   if (Platform.OS !== 'ios') return false;
+  // A free-signing build (RENEWLY_FREE_SIGNING) has no Sign in with Apple capability.
+  if (Constants.expoConfig?.ios?.usesAppleSignIn === false) return false;
   return AppleAuthentication.isAvailableAsync().catch(() => false);
 }
 
