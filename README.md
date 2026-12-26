@@ -4,6 +4,12 @@
 
 This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for iOS, Android and web. It works fully offline on the device. Signing in with an email code turns on cloud sync through Supabase (optional).
 
+## Releasing to the App Store
+
+[`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.
+
+The Privacy Policy and Terms of Use are built into the app (Settings and the paywall link to them) and published as web pages with `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, from the same text in `src/legal/content.json`. Set `EXPO_PUBLIC_PRIVACY_URL` and `EXPO_PUBLIC_TERMS_URL` to the hosted pages to open those instead.
+
 ## Run it
 
 ```bash
@@ -21,12 +27,41 @@ npm run typecheck
 npm run lint
 ```
 
+## Run it on your iPhone (with real purchases)
+
+Expo Go can't make purchases or use Google sign-in, so build a **development build** in Expo's cloud with [EAS](https://docs.expo.dev/develop/development-builds/introduction/). No Xcode needed. You need an Apple Developer account and the App Store / RevenueCat setup in "Pro subscriptions" below.
+
+1. Install the CLI and sign in to (or create) a free Expo account:
+   ```bash
+   npm install -g eas-cli
+   eas login
+   eas init            # links the project, writes its id into app.json
+   ```
+2. If `app.renewly` isn't your bundle id, pick one you registered in Apple Developer (e.g. `com.yourname.renewly`) and set it for every build:
+   ```bash
+   eas env:set --name RENEWLY_APP_ID --value com.yourname.renewly --environment development --environment preview --environment production --visibility plaintext
+   ```
+   Use the same id everywhere this README says `app.renewly` (Sign in with Apple, Google client ids, App Store Connect, RevenueCat).
+3. `.env` isn't uploaded to EAS (it's in `.gitignore`), so copy its values there:
+   ```bash
+   eas env:push --environment development --path .env
+   ```
+4. Register your iPhone and build:
+   ```bash
+   eas device:create          # open the link on your iPhone to add it
+   npm run build:ios:dev      # EAS asks for your Apple account and makes the certificates
+   ```
+   Install the build from the link EAS prints, turn on **Developer Mode** on the iPhone (Settings → Privacy & Security), then run `npx expo start` and open the project from the Renewly dev app.
+5. Buy Pro with a **Sandbox** tester (App Store Connect → Users and Access → Sandbox → Testers; on the iPhone: Settings → Developer → Sandbox Apple Account). Nothing is charged, and a monthly plan renews every few minutes, so you can watch renewals, cancellation and expiry.
+
+For the App Store: `npm run build:ios`, then `npm run submit:ios`. The production environment on EAS needs the same variables (`eas env:push --environment production --path .env`).
+
 ## What's in this build
 
 | Area | Status |
 | --- | --- |
 | Onboarding: currency → pick services → prices and dates → reminders | ✅ |
-| Five tabs: Home, Subs, Calendar, Insights, Profile | ✅ |
+| Five tabs: Home, Subs, Calendar, Insights, Settings | ✅ |
 | Add from a 34-service catalog, or create a custom subscription | ✅ |
 | Weekly, monthly, 3-month, 6-month, annual and custom (every N days/weeks/months/years) cycles | ✅ |
 | Active, paused and cancelled states; payment and price history | ✅ |
@@ -36,14 +71,22 @@ npm run lint
 | Insights: monthly/yearly totals, 6-month charge projection, categories, most expensive, rule-based suggestions | ✅ |
 | Cancellation assistant: official links where known, "requested" and "cancelled" tracking | ✅ |
 | Free plan limit (5), Pro paywall and subscriptions through the App Store and Google Play | ✅ (needs RevenueCat: see below) |
-| JSON backup export/import, delete all data | ✅ |
+| Settings: profile, account, cloud sync status, reminders, currency, language, appearance, Pro and purchase history, privacy, connected accounts, log out, delete account | ✅ |
+| Export: CSV (free), PDF spending report (Pro), JSON backup and restore, delete all data | ✅ (CSV/PDF sharing needs a development build) |
+| Languages: English, Uzbek, Russian (Settings, tabs and dialogs; other screens are English for now) | ✅ |
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
+| Liquid Glass look: floating blurred tab bar with an add button, glass and dark theme tokens, rows tinted with each service's colour | ✅ (the blur needs a development build; Expo Go and web show the translucent fill) |
+| Home quick actions (Scan receipt, AI Advisor, Calendar) and a "Highest: …/mo" smart insight | ✅ |
+| AI Advisor (Pro): ask about your subscriptions, answered by Claude from your own list | ✅ (needs Supabase, the `ai-advisor` function and an Anthropic API key: see below) |
+| Receipt scanning (Pro): photo or screenshot → a pre-filled subscription you check before saving | ✅ (same setup, `scan-receipt` function; the camera needs a phone) |
+| Insights: AI quota cards, 12-month forecast by category, what-if simulator | ✅ |
+| Currency conversion: totals, forecasts, calendar sums, insights and the PDF report convert every subscription into your main currency at daily rates (each subscription still shows its own price) | ✅ (works without setup; with Supabase, schedule `refresh-rates`: see below) |
 
 ### Not built yet
 
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
-- **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
+- **Family sharing.** Totals in other currencies are listed separately, never converted with made-up rates.
 
 ## Cloud sync (Supabase)
 
@@ -58,7 +101,7 @@ For production, set up a custom SMTP provider under Authentication → SMTP: Sup
 
 ### How sync works
 
-- **Local-first.** Every change is saved on the device straight away and queued. Sync runs about 1.5 s after a change, when the app returns to the foreground, every 5 minutes, and from Profile → Sync now. Offline edits upload later.
+- **Local-first.** Every change is saved on the device straight away and queued. Sync runs about 1.5 s after a change, when the app returns to the foreground, every 5 minutes, and from Settings → Cloud Sync & Backup → Sync now. Offline edits upload later.
 - **Conflicts: the latest edit wins**, per subscription, based on when the user made the edit. The database enforces this too (`keep_newest` trigger), so an out-of-date device can't overwrite newer data.
 - **Deletes** are recorded as tombstones (`deleted_at`) so they reach your other devices, and a deleted subscription can't come back from a stale device.
 - **Pulls are incremental**, using a server-side change cursor (`server_updated_at`, then `id`), so device clocks never cause skipped rows.
@@ -72,7 +115,12 @@ Row Level Security is on for every table: users can only read and write their ow
 
 ## Sign in with Apple and Google
 
-The sign-in screen offers **Sign in with Apple** on iOS and **Continue with Google** on iOS and Android, above the email code. Both use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. A button only shows when the build supports it: web keeps the email code, Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+The sign-in screen offers **Continue with Apple** and **Continue with Google** above the email code. There is no separate sign-up: the first sign-in with Apple, Google or an email code creates the account, and later ones sign in to it. On the welcome screen, "I already have an account" opens the same screen.
+
+- **iPhone and Android** use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+- **Web** sends the browser to Google or Apple through Supabase and back to the page the user started on, where the app finishes signing in (PKCE). If the user cancels or the provider refuses, the sign-in screen says so.
+
+A button only shows once its setup below is done; until then the email code is offered alone. Google and Apple share the user's name, which fills in their profile name if it's empty.
 
 Supabase links sign-ins with the same verified email to one account. Someone who chooses Apple's "Hide My Email" gets a relay address, so that's a separate account from their email sign-in.
 
@@ -100,16 +148,22 @@ Supabase links sign-ins with the same verified email to one account. Someone who
 
 Signing out also signs out of Google on the device, so the next sign-in shows the account picker.
 
+**Web** (Google and Apple):
+
+1. Supabase → Authentication → URL Configuration: set **Site URL** to where the web app is hosted and add it to **Redirect URLs** (for example `https://renewly.example/**`, plus `http://localhost:8081/**` for `npx expo start --web`). Supabase only sends users back to these.
+2. **Google:** in Google Cloud Console, open the **Web application** client from step 1 above and add `https://<project-ref>.supabase.co/auth/v1/callback` under **Authorized redirect URIs**. Nothing else changes: the web button shows whenever `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set.
+3. **Apple:** Apple Developer → Identifiers → **+** → **Services IDs**, for example `app.renewly.web`. Turn on **Sign in with Apple**, choose the `app.renewly` App ID, add the domain `<project-ref>.supabase.co` and the return URL `https://<project-ref>.supabase.co/auth/v1/callback`. Then in Supabase → Sign In / Providers → **Apple**, add the Services ID to **Client IDs** (after `app.renewly`) and fill in **Secret Key (for OAuth)** with the secret Supabase's Apple page generates from your Sign in with Apple key (`.p8`). Apple makes these secrets expire after at most six months, so renew it before then. Finally set `EXPO_PUBLIC_APPLE_SERVICES_ID=app.renewly.web` to show the button.
+
 ## Pro subscriptions (RevenueCat)
 
-Pro is sold as an auto-renewing subscription, yearly ($19.99) or monthly ($2.99), through the App Store and Google Play, managed by [RevenueCat](https://www.revenuecat.com). Without a RevenueCat key, release builds say Pro is available in the iPhone and Android apps; development builds show a "Preview Pro" button that unlocks Pro locally.
+Pro is sold as an auto-renewing subscription, annual ($19.99, with a 7-day free trial for eligible users) or monthly ($2.99, no trial), with identical features, through the App Store and Google Play, managed by [RevenueCat](https://www.revenuecat.com). Without a RevenueCat key, release builds say Pro is available in the iPhone and Android apps; development builds show a "Preview Pro" button that unlocks Pro locally.
 
 **Setup**
 
-1. In App Store Connect and Google Play Console, create two auto-renewable subscriptions in one subscription group, e.g. `renewly_pro_yearly` ($19.99) and `renewly_pro_monthly` ($2.99). An introductory free trial is optional: the paywall shows it ("Start 1-week free trial") only to users who are still eligible.
+1. In App Store Connect and Google Play Console, create two auto-renewable subscriptions in one subscription group: `renewly_pro_annual` ($19.99/year) and `renewly_pro_monthly` ($2.99/month). Give the **annual** one a 7-day free introductory offer (App Store: introductory offer, free, 1 week; Play: a free-trial offer on the base plan). The monthly one has no trial. The stores decide who is still eligible; the paywall shows the trial ("Start your 7-day free trial") only to them.
 2. In RevenueCat, create a project with an iOS and an Android app and connect them to the stores (App Store Connect API key with in-app purchase access; Google Play service account).
-3. Create an **entitlement** with the identifier `pro` and attach both products.
-4. Make the **current offering** contain the yearly product as the **Annual** package and the monthly product as the **Monthly** package. Prices on the paywall come from the store, localized, so they always match what the user pays.
+3. Create an **entitlement** with the identifier `pro_access` and attach both products. (Earlier builds used `pro`; the app and server now read only `pro_access`.)
+4. Make the **current offering** (`default`) contain the annual product as the **Annual** package and the monthly product as the **Monthly** package. Prices on the paywall come from the store, localized, so they always match what the user pays.
 5. Put the public SDK keys in `.env`: `EXPO_PUBLIC_REVENUECAT_IOS_KEY` (`appl_…`) and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` (`goog_…`).
 6. Set `EXPO_PUBLIC_TERMS_URL` and `EXPO_PUBLIC_PRIVACY_URL`. Apple requires links to both on the paywall, and they are shown only when set.
 
@@ -117,10 +171,12 @@ Real purchases need a native build, because Expo Go doesn't include RevenueCat's
 
 **How it works**
 
-- **The store is the source of truth.** The app reads the `pro` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
+- **The store is the source of truth.** The app reads the `pro_access` entitlement from RevenueCat and caches it on the device, so the free-plan limit still works offline and at launch. Renewals, cancellations, refunds and billing problems reach the app through RevenueCat's customer info updates.
 - **Pro follows the Renewly account.** When the user signs in, RevenueCat's user becomes their Supabase user id, so a purchase made on one device unlocks Pro on their other devices. A purchase made before signing in normally carries over to the account on sign-in; if it doesn't, "Restore purchases" moves it, following the project's *transfer behavior* setting in RevenueCat. Signing out returns RevenueCat to an anonymous user.
-- **Restore purchases** is on the paywall and in Profile, for reinstalls and new devices without an account.
+- **Restore purchases** is on the paywall and in Settings, for reinstalls and new devices without an account.
 - **Manage subscription** opens the store's subscription settings. Deleting a Renewly account doesn't cancel a store subscription, and the confirmation says so.
+- **The paywall** opens from the feature the user tried to use (`openPaywall('spending_forecast')` in `src/lib/nav.ts`) and its headline speaks to that feature (`paywallCopy` in `src/pro/features.ts`). Annual is preselected; each plan card shows its full price and renewal terms ("After your 7-day trial, automatically renews at $19.99/year unless cancelled.", "Billed monthly. No free trial."), with Restore purchases, Terms of Use and Privacy Policy below. Features that aren't built yet are listed with a "Soon" badge.
+- **What Pro unlocks** is decided in one place, `src/pro/features.ts` (`FEATURE_ACCESS`, `canUseFeature`, `canAddSubscription`). Screens use `useFeatureAccess()`. Today that gates: more than 5 subscriptions, the 3/6/12-month forecast and monthly chart, spending by category and most expensive, and price-change alerts in Insights. The monthly overview, calendar, reminders, trial alerts and backup export stay free.
 - **Errors**: cancelling a purchase shows nothing. A pending payment (e.g. Ask to Buy), a network problem, or a product already owned each get a specific message.
 
 ### The free plan limit on the server
@@ -129,7 +185,7 @@ With cloud sync on, the database enforces the free plan's 5 active subscriptions
 
 **Setup** (Supabase CLI, after `supabase link`):
 
-1. Apply the migrations: `supabase db push` (adds `supabase/migrations/20261217000000_pro_limit.sql`).
+1. Apply the migrations: `supabase db push` (adds `20261217000000_pro_limit.sql` and `20261218000000_monetization.sql`).
 2. Set the function secrets. The RevenueCat **secret** API key (`sk_…`, from Project settings → API keys) never goes in the app. The webhook secret is any long random string you choose:
    ```bash
    supabase secrets set REVENUECAT_SECRET_KEY=sk_... REVENUECAT_WEBHOOK_SECRET=$(openssl rand -hex 32)
@@ -143,11 +199,83 @@ With cloud sync on, the database enforces the free plan's 5 active subscriptions
 
 **How it works**
 
-- `entitlements` holds each user's `pro` entitlement as RevenueCat reports it. Only the functions can write it (with the service role); users can read their own row and nothing else.
-- **The webhook** fires on purchases, renewals, cancellations, refunds, expirations and transfers. Events can come late, twice or out of order, so it uses the event only to find the users, then re-reads their current state from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
+- `entitlements` holds each user's `pro_access` entitlement as RevenueCat reports it, including whether it's a trial, will renew, or has a billing problem (`entitlement_status()` turns that into none, trial, active, grace, cancelled or expired). Only the functions can write it (with the service role); users can read their own row and nothing else.
+- **The webhook** fires on purchases, trial starts and conversions, renewals, cancellations, refunds, expirations, billing issues, product changes and transfers. Each event is stored once in `purchase_events` (keyed by RevenueCat's event id, so a retried delivery isn't stored twice). Events can come late, twice or out of order, so the user's Pro state isn't taken from the event: it is re-read from RevenueCat's API. If that fails it answers 500, and RevenueCat retries.
 - **`refresh-entitlement`** lets the signed-in app ask for the same re-read straight after a purchase, so the server knows about Pro before the webhook arrives. The app also calls it at launch, which repairs a webhook that never arrived.
 - **The limit** (`subscriptions_free_limit` trigger) only blocks writes that add an active or paused subscription: a new one, or reactivating a cancelled one. Edits, pauses, cancellations and deletions always go through, so someone whose Pro has lapsed keeps full use of the subscriptions they have. Expiry is checked against the clock, with the store's billing grace period honoured, so Pro lapses on time even if a webhook is lost.
-- **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Profile says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
+- **In the app**: if the server refuses a subscription, everything else still syncs. The refused ones stay on the device, queued, and Settings says how many aren't backed up and why. They upload as soon as the account has Pro or a slot is freed. Signing out is blocked while any are waiting, since it would delete them.
+
+### Usage allowances and paywall analytics
+
+Expensive Pro features are metered by the database, not the app, so a modified app can't use more:
+
+| Feature | Free | Pro, per calendar month (UTC) |
+| --- | --- | --- |
+| AI Subscription Advisor (`ai_advisor`) | 0 | 30 |
+| Receipt scanning (`receipt_scanner`) | 0 | 10 |
+| Monthly reports (`financial_reports`) | 0 | 4 |
+
+- The Edge Function that does the work calls `select consume_feature('ai_advisor')` **with the user's token** before it starts. It returns how many uses are left, or fails with `RNW02` (needs Pro) or `RNW03` (this month's allowance is used up), counting nothing. It's one statement, so two requests at once can't both slip past the limit.
+- `feature_usage_summary()` returns used, allowance and reset date per feature, for a usage screen.
+- Allowances live in `feature_allowance()`; keep `PRO_LIMITS` in `src/pro/features.ts` in step.
+- `paywall_events` records the funnel for signed-in users: which feature opened the paywall, views, purchase starts, successes, cancellations, errors, restores and closes, with the plan and an optional experiment `variant`. The app can only add its own rows; reading them needs the service role, e.g. for conversion by trigger:
+  ```sql
+  select trigger,
+         count(*) filter (where action = 'view') as views,
+         count(*) filter (where action = 'purchase_success') as purchases
+  from paywall_events group by trigger order by views desc;
+  ```
+- Trial starts and conversions come from `purchase_events` (`INITIAL_PURCHASE` with `period_type = 'trial'`, then `RENEWAL`).
+
+### AI Advisor and receipt scanning
+
+Both run in Supabase Edge Functions (`ai-advisor`, `scan-receipt`) that call Claude with your Anthropic API key. The key is a Supabase secret and never reaches the app.
+
+1. Create an API key in the Claude Console (console.anthropic.com → API keys).
+2. Set it and deploy:
+   ```sh
+   supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+   supabase functions deploy ai-advisor
+   supabase functions deploy scan-receipt
+   supabase db push   # adds refund_feature
+   ```
+
+How a request goes:
+
+- The app sends the user's session. The function counts one use with `consume_feature` **as that user**, so Pro and the monthly allowance above are checked in the database; a free user gets `402`, a used-up allowance `429`.
+- Then it calls Claude (`claude-opus-5-5`). If the call fails or Claude declines, the use is given back (`refund_feature`, service role only) and the app says nothing was counted.
+- Server-side fallback is on: if the model declines a request for policy reasons, the API retries it on its default fallback model before giving up.
+- The advisor gets only names, categories, prices, cycles, dates and status, never notes, payment methods or links. Receipt images are sent to Claude and not stored by Renewly; the scan screen asks users to cover card numbers.
+- Receipts come back as structured JSON (`is_subscription`, `service_name`, `amount`, `currency`, `billing_cycle`, dates, `is_trial`). Fields the receipt doesn't show stay empty and the review form marks them; nothing is saved until the user taps Add subscription.
+
+## Currency conversion
+
+Each subscription keeps the price and currency you entered. Only sums and comparisons are converted into your main currency (Settings → Currency), at daily rates from [Exchange Rate API](https://www.exchangerate-api.com)'s free open endpoint (`open.er-api.com`). Converted totals carry "≈" and a note with the currencies and the rates' date.
+
+- The app reads the rates from the `exchange_rates` table when Supabase is set up, and straight from the rates service otherwise, or when the table is over 3 days old. The last good rates are kept on the device, so totals still convert offline; rates older than 3 days are still used, with a note saying so.
+- A currency the rates don't cover is never guessed: it stays on its own line ("no exchange rate yet").
+- The AI Advisor still gets each price in its own currency and lists other currencies separately.
+
+To fill the table once a day:
+
+```sh
+supabase db push                                   # adds exchange_rates
+supabase secrets set CRON_SECRET=$(openssl rand -hex 32)
+supabase functions deploy refresh-rates --no-verify-jwt
+```
+
+Then in the SQL editor (enable the `pg_cron` and `pg_net` extensions first), with your project ref and the same secret:
+
+```sql
+select vault.create_secret('<CRON_SECRET>', 'refresh_rates_secret');
+select cron.schedule('refresh-rates', '17 3 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/refresh-rates',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets where name = 'refresh_rates_secret'))
+  );
+$$);
+```
 
 ## How the money and dates work
 
@@ -165,16 +293,19 @@ These rules are tested in `src/lib/*.test.ts`:
 ```
 src/
   app/                 Expo Router routes
-    (tabs)/            index (Home), subscriptions, calendar, insights, profile
+    (tabs)/            index (Home), subscriptions, calendar, insights, profile (Settings)
+    settings/          Settings sub-screens: personal, security, sync, notifications, subscription, history, privacy, connected, data
     subscription/      edit (add/edit modal, with catalog picker), [id] (detail)
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
     account.tsx        sign-in: Apple, Google, email code
     pro.tsx            paywall and Pro status
   auth/                Sign in with Apple and Google, Apple token revocation (tested)
-  components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow
+  components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow; settings/ (group, row, sheet, profile card)
+  i18n/                English, Uzbek and Russian strings, `useT()` (tested)
   data/                service catalog, categories
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics
   pro/                 RevenueCat provider, plans and entitlement logic (tested)
+  settings/            account details, CSV/PDF export, file sharing, dialogs (tested)
   state/store.tsx      React context + AsyncStorage persistence, change tracking, auto-sync
   sync/                sync engine (pure, tested), Supabase client and row mapping
 supabase/

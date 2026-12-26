@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "app.renewly"
     },
     "android": {
@@ -29,6 +29,19 @@
         "expo-notifications",
         {
           "color": "#3478F6"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#3478F6",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1F5FD6"
+          }
         }
       ]
     ],

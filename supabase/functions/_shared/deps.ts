@@ -2,7 +2,7 @@
 // database, with the service role (bypasses Row Level Security).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-import type { EntitlementRow } from './entitlement.ts';
+import type { EntitlementRow, PurchaseEventRow } from './entitlement.ts';
 import type { Deps } from './handlers.ts';
 
 export function env(name: string): string {
@@ -14,6 +14,13 @@ export function env(name: string): string {
 export const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+async function saveEvent(row: PurchaseEventRow): Promise<void> {
+  const { error } = await admin.from('purchase_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+  // 23503: the user was deleted in the meantime. Keep the event without them.
+  if (error?.code === '23503' && row.user_id) return saveEvent({ ...row, user_id: null });
+  if (error) throw error;
+}
 
 export const deps: Deps = {
   async fetchSubscriber(userId) {
@@ -28,6 +35,7 @@ export const deps: Deps = {
     // 23503: the user was deleted in the meantime. Nothing to store.
     if (error && error.code !== '23503') throw error;
   },
+  saveEvent,
   now: () => new Date(),
 };
 
