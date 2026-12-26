@@ -26,6 +26,13 @@
         ]
       },
       {
+        "heading": "Gmail import",
+        "body": [
+          "If you choose Find them in Gmail, Renewly asks Google for read-only access to your Gmail. It searches only billing emails from the App Store, Google Play and known subscription services from the last 13 months, and reads them on your device to suggest subscriptions. The emails are never sent to our servers or stored, nothing is shared with anyone, and Renewly can't send, change or delete email. The access token is discarded after each import, and you can remove Renewly's access at any time at myaccount.google.com/permissions.",
+          "Renewly's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements."
+        ]
+      },
+      {
         "heading": "AI features",
         "body": [
           "The AI Advisor and receipt scanning are Pro features that run only when you use them. When you ask the AI Advisor a question, the question and the name, category, price, billing cycle, next date and status of your subscriptions are sent to Anthropic, which provides the AI model. Notes, payment methods and links are not sent. When you scan a receipt, the photo is sent to Anthropic to read it. Renewly does not store the photo, and Anthropic does not use this data to train its models.",

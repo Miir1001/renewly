@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 
+import { isGmailImportAvailable } from '../../auth/social';
 import { DateField } from '../../components/DateField';
 import { space, useTheme } from '../../components/theme';
 import { Button, Card, Chip, Divider, Field, Monogram, Row, Text, type IconName } from '../../components/ui';
@@ -100,6 +101,21 @@ function Form({ id }: { id?: string }) {
         <Stack.Screen options={{ title: 'Add subscription' }} />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 60 }}>
           <Field label="Search services" value={query} onChangeText={setQuery} placeholder="Netflix, Spotify, iCloud…" autoFocus autoCorrect={false} />
+          {isGmailImportAvailable() && !query.trim() ? (
+            <Card padded={false}>
+              <Row
+                title="Find them in Gmail"
+                subtitle="Read your App Store, Google Play and other receipts"
+                left={
+                  <View style={{ width: 40, height: 40, borderRadius: 11, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="mail-open-outline" size={20} color={c.accent} />
+                  </View>
+                }
+                chevron
+                onPress={() => router.replace('/import')}
+              />
+            </Card>
+          ) : null}
           <Card padded={false}>
             <Row
               title={query.trim() ? `Create “${query.trim()}”` : 'Custom subscription'}

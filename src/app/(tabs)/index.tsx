@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { HighestInsight } from '../../components/ai/HighestInsight';
 import { QuickActions } from '../../components/ai/QuickActions';
 import { ConversionNote } from '../../components/ConversionNote';
+import { isGmailImportAvailable } from '../../auth/social';
 import { SubscriptionRow } from '../../components/SubscriptionRow';
 import { space, useTheme } from '../../components/theme';
 import { Button, Card, Divider, EmptyState, IconButton, LargeTitle, Screen, SectionHeader, Text } from '../../components/ui';
@@ -68,7 +69,14 @@ export default function Home() {
           icon="layers-outline"
           title="Add your first subscription"
           body="Pick from popular services or create your own. Renewly will remind you before every renewal."
-          action={<Button title="Add subscription" icon="add" onPress={() => openAddSubscription(canAddMore)} />}
+          action={
+            <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
+              <Button title="Add subscription" icon="add" onPress={() => openAddSubscription(canAddMore)} />
+              {isGmailImportAvailable() ? (
+                <Button title="Find them in Gmail" icon="mail-open-outline" kind="secondary" onPress={() => router.push('/import')} />
+              ) : null}
+            </View>
+          }
         />
       ) : null}
 

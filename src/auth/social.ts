@@ -38,7 +38,8 @@ type GoogleModule = typeof import('@react-native-google-signin/google-signin');
  * (Expo Go, web), so load it only after checking it's there.
  */
 function google(): GoogleModule | null {
-  if (TurboModuleRegistry.get('RNGoogleSignin') == null) return null;
+  // react-native-web has no TurboModuleRegistry at all.
+  if (Platform.OS === 'web' || TurboModuleRegistry?.get?.('RNGoogleSignin') == null) return null;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('@react-native-google-signin/google-signin') as GoogleModule;
 }
@@ -50,7 +51,62 @@ export function isGoogleSignInAvailable() {
   if (isWeb()) return true;
   // iOS also needs its own client id (and the URL scheme the config plugin adds from it).
   if (Platform.OS === 'ios' && !iosClientId) return false;
-  return (Platform.OS === 'ios' || Platform.OS === 'android') && TurboModuleRegistry.get('RNGoogleSignin') != null;
+  return googleNativeReady();
+}
+
+/** Whether Google's native sign-in is set up in this build (iOS and Android only). */
+function googleNativeReady() {
+  const { webClientId, iosClientId } = googleClientIds();
+  if (!webClientId) return false;
+  if (Platform.OS === 'ios' && !iosClientId) return false;
+  return (Platform.OS === 'ios' || Platform.OS === 'android') && google() !== null;
+}
+
+/** Whether this build can import receipts from Gmail (the iPhone and Android apps). Works without cloud sync. */
+export function isGmailImportAvailable() {
+  return googleNativeReady();
+}
+
+export const GMAIL_READONLY = 'https://www.googleapis.com/auth/gmail.readonly';
+
+/**
+ * A short-lived token to read the user's Gmail, asking Google for read-only
+ * access if this app doesn't have it yet. Returns null if the user cancels.
+ * The token is never stored by Renewly: forget it with `forgetGmailToken`.
+ */
+export async function getGmailAccessToken(): Promise<string | null> {
+  const g = google();
+  if (!g) throw new Error('Gmail import needs the Renewly app for iPhone or Android.');
+  const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = g;
+  GoogleSignin.configure(googleClientIds());
+  try {
+    if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    let user = GoogleSignin.getCurrentUser();
+    if (!user && GoogleSignin.hasPreviousSignIn()) {
+      const silent = await GoogleSignin.signInSilently();
+      user = silent.type === 'success' ? silent.data : null;
+    }
+    if (!user) {
+      const res = await GoogleSignin.signIn();
+      if (!isSuccessResponse(res)) return null;
+      user = res.data;
+    }
+    if (!user.scopes.includes(GMAIL_READONLY)) {
+      const res = await GoogleSignin.addScopes({ scopes: [GMAIL_READONLY] });
+      if (!res || !isSuccessResponse(res) || !res.data.scopes.includes(GMAIL_READONLY)) return null;
+    }
+    return (await GoogleSignin.getTokens()).accessToken;
+  } catch (e) {
+    if (isErrorWithCode(e) && (e.code === statusCodes.SIGN_IN_CANCELLED || e.code === statusCodes.IN_PROGRESS)) return null;
+    throw e;
+  }
+}
+
+/** Drops the cached token, so the next import asks Google for a fresh one. */
+export async function forgetGmailToken(token: string) {
+  await google()
+    ?.GoogleSignin.clearCachedAccessToken(token)
+    .catch(() => undefined);
 }
 
 /** Whether this device can offer Sign in with Apple (iOS 13+). */

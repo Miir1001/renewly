@@ -3,7 +3,11 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 
 import {
   appleDisplayName,
+  forgetGmailToken,
+  getGmailAccessToken,
+  GMAIL_READONLY,
   isAppleSignInAvailable,
+  isGmailImportAvailable,
   isGoogleSignInAvailable,
   revokeAppleSignIn,
   signInWithApple,
@@ -46,6 +50,12 @@ jest.mock('expo-crypto', () => ({
 const statusCodes = { SIGN_IN_CANCELLED: 'CANCELLED', IN_PROGRESS: 'IN_PROGRESS', PLAY_SERVICES_NOT_AVAILABLE: 'NO_PLAY' };
 const mockGoogle = {
   configure: jest.fn(),
+  getCurrentUser: jest.fn<() => unknown>(),
+  hasPreviousSignIn: jest.fn<() => boolean>(),
+  signInSilently: jest.fn<() => Promise<unknown>>(),
+  addScopes: jest.fn<(o: unknown) => Promise<unknown>>(),
+  getTokens: jest.fn<() => Promise<{ accessToken: string; idToken: string }>>(),
+  clearCachedAccessToken: jest.fn<(t: string) => Promise<null>>(),
   hasPlayServices: jest.fn<(o: unknown) => Promise<boolean>>(),
   signIn: jest.fn<() => Promise<unknown>>(),
   signOut: jest.fn<() => Promise<null>>(),
@@ -313,5 +323,57 @@ describe('web sign-in', () => {
       const { webSignInReturn } = require('./social') as typeof import('./social');
       expect(webSignInReturn()).toBeNull();
     });
+  });
+});
+
+describe('Gmail access', () => {
+  const user = (scopes: string[]) => ({ user: { name: 'Grace' }, scopes, idToken: 'x' });
+
+  beforeEach(() => {
+    mockGoogle.getCurrentUser.mockReturnValue(null);
+    mockGoogle.hasPreviousSignIn.mockReturnValue(false);
+    mockGoogle.getTokens.mockResolvedValue({ accessToken: 'gmail-token', idToken: 'x' });
+    mockGoogle.clearCachedAccessToken.mockResolvedValue(null);
+  });
+
+  it('is offered in the phone apps whenever Google is set up, even without cloud sync', () => {
+    expect(isGmailImportAvailable()).toBe(true);
+    googleLinked = false;
+    expect(isGmailImportAvailable()).toBe(false);
+    googleLinked = true;
+    jest.replaceProperty(Platform, 'OS', 'web');
+    expect(isGmailImportAvailable()).toBe(false);
+  });
+
+  it('signs in to Google, asks for read-only Gmail, and returns the token', async () => {
+    mockGoogle.signIn.mockResolvedValue({ type: 'success', data: user(['email']) });
+    mockGoogle.addScopes.mockResolvedValue({ type: 'success', data: user(['email', GMAIL_READONLY]) });
+    await expect(getGmailAccessToken()).resolves.toBe('gmail-token');
+    expect(mockGoogle.addScopes).toHaveBeenCalledWith({ scopes: [GMAIL_READONLY] });
+    expect(mockAuth.signInWithIdToken).not.toHaveBeenCalled(); // not a Renewly sign-in
+  });
+
+  it('reuses an existing Google sign-in that already has the permission', async () => {
+    mockGoogle.hasPreviousSignIn.mockReturnValue(true);
+    mockGoogle.signInSilently.mockResolvedValue({ type: 'success', data: user(['email', GMAIL_READONLY]) });
+    await expect(getGmailAccessToken()).resolves.toBe('gmail-token');
+    expect(mockGoogle.signIn).not.toHaveBeenCalled();
+    expect(mockGoogle.addScopes).not.toHaveBeenCalled();
+  });
+
+  it('returns null when the user cancels or declines the permission', async () => {
+    mockGoogle.signIn.mockResolvedValue({ type: 'cancelled', data: null });
+    await expect(getGmailAccessToken()).resolves.toBeNull();
+    mockGoogle.getCurrentUser.mockReturnValue(user(['email']));
+    mockGoogle.addScopes.mockResolvedValue({ type: 'success', data: user(['email']) }); // unticked the box
+    await expect(getGmailAccessToken()).resolves.toBeNull();
+    mockGoogle.addScopes.mockRejectedValue(codeError(statusCodes.SIGN_IN_CANCELLED));
+    await expect(getGmailAccessToken()).resolves.toBeNull();
+    expect(mockGoogle.getTokens).not.toHaveBeenCalled();
+  });
+
+  it('forgets the token afterwards', async () => {
+    await forgetGmailToken('gmail-token');
+    expect(mockGoogle.clearCachedAccessToken).toHaveBeenCalledWith('gmail-token');
   });
 });

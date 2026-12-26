@@ -80,6 +80,7 @@ For the App Store: `npm run build:ios`, then `npm run submit:ios`. The productio
 | Home quick actions (Scan receipt, AI Advisor, Calendar) and a "Highest: …/mo" smart insight | ✅ |
 | AI Advisor (Pro): ask about your subscriptions, answered by Claude from your own list | ✅ (needs Supabase, the `ai-advisor` function and an Anthropic API key: see below) |
 | Receipt scanning (Pro): photo or screenshot → a pre-filled subscription you check before saving | ✅ (same setup, `scan-receipt` function; the camera needs a phone) |
+| Find subscriptions in Gmail receipts (App Store, Google Play, Netflix, Spotify and more) | ✅ (iPhone/Android, needs Google setup: see below) |
 | Insights: AI quota cards, 12-month forecast by category, what-if simulator | ✅ |
 | Currency conversion: totals, forecasts, calendar sums, insights and the PDF report convert every subscription into your main currency at daily rates (each subscription still shows its own price) | ✅ (works without setup; with Supabase, schedule `refresh-rates`: see below) |
 
@@ -277,6 +278,27 @@ select cron.schedule('refresh-rates', '17 3 * * *', $$
 $$);
 ```
 
+## Find subscriptions in Gmail
+
+Apple doesn't let other apps read someone's App Store subscriptions, so Renewly reads the receipts instead. **Add subscription → Find them in Gmail** asks Google for read-only Gmail access and searches only billing emails from the last 13 months, from:
+
+- the **App Store** (`no_reply@email.apple.com`): name, price, period and renewal date for each subscription;
+- **Google Play** (`googleplay-noreply@google.com`): name and recurring price;
+- the services in `KNOWN_SENDERS` in `src/importer/receipts.ts` (Netflix, Spotify, OpenAI, Adobe and others): the price from the line that mentions the charge, marked "Check the price".
+
+The newest receipt of each subscription wins. One with no receipt for longer than its billing period is marked "may have ended" and left unticked, and ones already in Renewly are listed but can't be added twice. The user ticks what to add; the free plan limit still applies.
+
+**Privacy.** The emails go from Google straight to the phone, are read there and are never uploaded or stored. The access token is dropped after each import. Renewly can't send, change or delete email.
+
+**Limits.** It reads English-language receipts. It works in the iPhone and Android apps (not Expo Go or the web), and needs the Google sign-in setup above.
+
+**Setup**, in the same Google Cloud project as Google sign-in:
+
+1. APIs & Services → Library → enable the **Gmail API**.
+2. OAuth consent screen → Data access → add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+3. While the app is in **Testing**, add up to 100 Google accounts under Audience → Test users. Only they can connect Gmail, and Google shows them an "unverified app" warning.
+4. **Before a public launch**, Gmail read access is a *restricted* scope: Google must verify the app, and an independent security assessment (CASA) is required every year, which costs money. The built-in privacy policy already describes the Gmail access. Until then, keep the app in Testing.
+
 ## How the money and dates work
 
 These rules are tested in `src/lib/*.test.ts`:
@@ -299,8 +321,10 @@ src/
     onboarding.tsx     first-run flow (guarded by Stack.Protected), incl. "I already have an account"
     account.tsx        sign-in: Apple, Google, email code
     pro.tsx            paywall and Pro status
-  auth/                Sign in with Apple and Google, Apple token revocation (tested)
+    import.tsx         find subscriptions in Gmail receipts
+  auth/                Sign in with Apple and Google, Gmail permission, Apple token revocation (tested)
   components/          theme tokens, UI kit, MonthGrid, DateField, SubscriptionRow; settings/ (group, row, sheet, profile card)
+  importer/            Gmail client and receipt parsers (tested)
   i18n/                English, Uzbek and Russian strings, `useT()` (tested)
   data/                service catalog, categories
   lib/                 money, dates, billing, analytics/insights, reminders, notifications, ics

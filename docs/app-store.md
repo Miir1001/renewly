@@ -97,7 +97,9 @@ App Store Connect → App Privacy → Get Started. **Data used to track you: No.
 | User Content → Photos or Videos | App Functionality | Receipt photos, sent for reading and not stored |
 | User Content → Other User Content | App Functionality | AI Advisor questions |
 
-Nothing is collected for third-party advertising, and nothing is sold.
+Nothing is collected for third-party advertising, and nothing is sold. Gmail import reads emails on the device and never sends them anywhere, so it adds nothing to this label.
+
+**Gmail import** only appears once Google sign-in is set up. Gmail read access is a restricted Google scope: until Google has verified the app (with a yearly CASA security assessment), only the test users you add in Google Cloud can use it. Leave Google unset for the first release if you haven't done this; the button then stays hidden.
 
 ## 5. App Review notes
 

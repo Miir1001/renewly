@@ -48,6 +48,7 @@ function RootStack() {
           <Stack.Screen name="account" options={{ presentation: 'modal', title: 'Account' }} />
           <Stack.Screen name="advisor" options={{ title: 'AI Advisor', headerBackTitle: 'Back' }} />
           <Stack.Screen name="scan" options={{ presentation: 'modal', title: 'Scan receipt' }} />
+          <Stack.Screen name="import" options={{ presentation: 'modal', title: 'Import from Gmail' }} />
           {SETTINGS_SCREENS.map((name) => (
             <Stack.Screen key={name} name={`settings/${name}`} options={{ title: '', headerBackTitle: t('settings.title') }} />
           ))}
