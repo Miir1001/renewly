@@ -52,6 +52,7 @@ function RootStack() {
             <Stack.Screen key={name} name={`settings/${name}`} options={{ title: '', headerBackTitle: t('settings.title') }} />
           ))}
         </Stack.Protected>
+        <Stack.Screen name="legal/[doc]" options={{ title: '', headerBackTitle: 'Back' }} />
         <Stack.Protected guard={!preferences.onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         </Stack.Protected>

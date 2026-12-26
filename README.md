@@ -4,6 +4,12 @@
 
 This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for iOS, Android and web. It works fully offline on the device. Signing in with an email code turns on cloud sync through Supabase (optional).
 
+## Releasing to the App Store
+
+[`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.
+
+The Privacy Policy and Terms of Use are built into the app (Settings and the paywall link to them) and published as web pages with `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, from the same text in `src/legal/content.json`. Set `EXPO_PUBLIC_PRIVACY_URL` and `EXPO_PUBLIC_TERMS_URL` to the hosted pages to open those instead.
+
 ## Run it
 
 ```bash

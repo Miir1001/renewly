@@ -1,6 +1,5 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Linking } from 'react-native';
 
 import { SettingsGroup } from '../../components/settings/SettingsGroup';
 import { SettingsRow } from '../../components/settings/SettingsRow';
@@ -9,7 +8,7 @@ import { space } from '../../components/theme';
 import { notificationPermission, type NotificationPermission } from '../../lib/notifications';
 import { useT } from '../../i18n';
 import { errorMessage, notify } from '../../settings/dialogs';
-import { PRIVACY_URL } from '../../settings/links';
+import { openLegal } from '../../settings/links';
 import { isSyncConfigured } from '../../sync/supabase';
 import { useStore } from '../../state/store';
 
@@ -65,15 +64,12 @@ export default function PrivacySettings() {
         {isSyncConfigured && !account ? (
           <SettingsRow icon="cloud-upload" tone="teal" title={t('row.signIn')} onPress={() => router.push('/account')} />
         ) : null}
-        {PRIVACY_URL ? (
-          <SettingsRow
-            icon="lock-closed"
-            tone="gray"
-            title={t('row.privacyPolicy')}
-            external
-            onPress={() => Linking.openURL(PRIVACY_URL).catch((e) => notify(t('link.failed'), errorMessage(e)))}
-          />
-        ) : null}
+        <SettingsRow
+          icon="lock-closed"
+          tone="gray"
+          title={t('row.privacyPolicy')}
+          onPress={() => openLegal('privacy').catch((e) => notify(t('link.failed'), errorMessage(e)))}
+        />
       </SettingsGroup>
     </Screen>
   );
