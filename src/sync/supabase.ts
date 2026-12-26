@@ -21,7 +21,9 @@ export const supabase: SupabaseClient | null =
           storage: Platform.OS === 'web' && typeof window === 'undefined' ? undefined : AsyncStorage,
           autoRefreshToken: true,
           persistSession: true,
-          detectSessionInUrl: false,
+          // On the web, Google and Apple sign-in redirect back with a one-time code (PKCE) that the client exchanges on load.
+          flowType: Platform.OS === 'web' ? 'pkce' : 'implicit',
+          detectSessionInUrl: Platform.OS === 'web',
         },
       })
     : null;

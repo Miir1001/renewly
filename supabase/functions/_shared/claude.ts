@@ -20,17 +20,19 @@ const claude = () => (client ??= new Anthropic({ apiKey: env('ANTHROPIC_API_KEY'
 const LANGUAGE_NAMES: Record<string, string> = { en: 'English', uz: 'Uzbek (Latin script)', ru: 'Russian' };
 
 const ADVISOR_SYSTEM = `You are the subscription advisor inside Renewly, an app that tracks a person's recurring subscriptions.
-You get their subscription list and a question. Answer it from their data: name the subscriptions, amounts and dates that matter, and do the arithmetic (monthly and yearly totals, savings) carefully. Convert between billing cycles when comparing; do not add up different currencies, list them separately.
+You get their subscription list and a question. Answer it from their data: name the subscriptions, amounts and dates that matter, and do the arithmetic (monthly and yearly totals, savings) carefully. Convert between billing cycles when comparing. A price in another currency may also show its approximate value in their main currency after "≈": use those for totals across currencies and say such totals are approximate. Never add up different currencies without that; list them separately.
 Be practical and brief: a short answer, then at most a few concrete suggestions as a plain list. No more than about 180 words. Plain text only: no Markdown headings, tables or bold.
 If you mention a cheaper plan or alternative from your general knowledge, say that prices change and they should check the current price. Don't claim to have cancelled, changed or looked up anything: you can only advise.
 If the question has nothing to do with their subscriptions or spending, say briefly that you can only help with those.`;
 
 function describe(input: AdviceInput): string {
   const rows = input.subscriptions.map(
-    (s) => `- ${s.name} | ${s.category || 'other'} | ${s.amount} ${s.currency} ${s.cycle} | next ${s.next_date || 'unknown'} | ${s.status}`,
+    (s) =>
+      `- ${s.name} | ${s.category || 'other'} | ${s.amount} ${s.currency}${s.converted_amount !== undefined ? ` (≈ ${s.converted_amount} ${input.currency})` : ''} ${s.cycle} | next ${s.next_date || 'unknown'} | ${s.status}`,
   );
   return [
-    `Today is ${input.today}. Their main currency is ${input.currency}.`,
+    `Today is ${input.today}. Their main currency is ${input.currency}.` +
+      (input.rates_date ? ` Amounts after "≈" are converted at exchange rates from ${input.rates_date}.` : ''),
     `Subscriptions (name | category | price and cycle | next payment | status):`,
     rows.length ? rows.join('\n') : '(none yet)',
   ].join('\n');

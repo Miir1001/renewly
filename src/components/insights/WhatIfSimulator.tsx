@@ -4,13 +4,13 @@ import { Switch, View } from 'react-native';
 import { monthlyEquivalent, shortCycle } from '../../lib/billing';
 import { formatMoney } from '../../lib/money';
 import { whatIf } from '../../lib/planning';
-import type { Subscription } from '../../lib/types';
+import type { Reported } from '../../lib/fx';
 import { serviceColor } from '../SubscriptionRow';
 import { space, useTheme } from '../theme';
 import { Card, Divider, Monogram, Text } from '../ui';
 
 /** Switch subscriptions off to see what cancelling them would save. Changes nothing until the user acts elsewhere. */
-export function WhatIfSimulator({ subscriptions, currency }: { subscriptions: Subscription[]; currency: string }) {
+export function WhatIfSimulator({ subscriptions, currency }: { subscriptions: Reported[]; currency: string }) {
   const { c } = useTheme();
   const [cancelled, setCancelled] = useState<ReadonlySet<string>>(new Set());
   const active = subscriptions
@@ -52,7 +52,7 @@ export function WhatIfSimulator({ subscriptions, currency }: { subscriptions: Su
                   {s.name}
                 </Text>
                 <Text variant="footnote" muted>
-                  {formatMoney(s.amountMinor, s.currency)}
+                  {formatMoney(s.originalAmountMinor ?? s.amountMinor, s.originalCurrency ?? s.currency)}
                   {shortCycle(s.cycle)}
                 </Text>
               </View>

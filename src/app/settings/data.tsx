@@ -7,6 +7,7 @@ import { SettingsGroup } from '../../components/settings/SettingsGroup';
 import { SettingsRow } from '../../components/settings/SettingsRow';
 import { space } from '../../components/theme';
 import { Button, Field, Screen } from '../../components/ui';
+import { useRates } from '../../fx/FxProvider';
 import { openPaywall } from '../../lib/nav';
 import { useT } from '../../i18n';
 import { useFeatureAccess } from '../../pro/ProProvider';
@@ -21,6 +22,7 @@ type Job = 'csv' | 'pdf' | 'json';
 export default function DataSettings() {
   const { t } = useT();
   const { subscriptions, preferences, today, exportData, importData, reset, account } = useStore();
+  const { rates } = useRates();
   const canUse = useFeatureAccess();
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<{ tone: 'success' | 'error'; title: string; body?: string } | null>(null);
@@ -108,7 +110,7 @@ export default function DataSettings() {
                 : () =>
                     run(
                       'pdf',
-                      () => sharePDF(exportFileName('report', today, 'pdf'), reportHTML(subscriptions, preferences.currency, today, preferences.name)),
+                      () => sharePDF(exportFileName('report', today, 'pdf'), reportHTML(subscriptions, preferences.currency, today, preferences.name, rates)),
                       'Report ready',
                     )
           }

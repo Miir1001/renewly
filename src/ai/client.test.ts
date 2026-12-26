@@ -36,6 +36,18 @@ describe('advisorSubscriptions', () => {
     ]);
     expect(JSON.stringify(out)).not.toMatch(/Visa|password/);
   });
+
+  it('adds the price in the main currency when there is a rate for it', () => {
+    const rates = { perUsd: { USD: 1, EUR: 0.9, UZS: 12500 } as Record<string, number>, date: '2026-12-19', fetchedAt: '2026-12-19T00:00:00Z' } as never;
+    const out = advisorSubscriptions(
+      [sub({}), sub({ id: 'b', name: 'Kinopoisk', currency: 'UZS', amountMinor: 9900000 }), sub({ id: 'c', name: 'Yt', currency: 'JPY', amountMinor: 1280 })],
+      'USD',
+      rates,
+    );
+    expect(out[0]).not.toHaveProperty('converted_amount');
+    expect(out[1]).toMatchObject({ amount: 99000, currency: 'UZS', converted_amount: 7.92 });
+    expect(out[2]).not.toHaveProperty('converted_amount'); // no JPY rate
+  });
 });
 
 describe('errorFromResponse', () => {

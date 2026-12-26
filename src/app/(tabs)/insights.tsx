@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { AiQuota } from '../../components/ai/AiQuota';
 import { ForecastByCategory } from '../../components/insights/ForecastByCategory';
 import { WhatIfSimulator } from '../../components/insights/WhatIfSimulator';
+import { ConversionNote } from '../../components/ConversionNote';
 import { ProTeaser } from '../../components/ProTeaser';
 import { serviceColor } from '../../components/SubscriptionRow';
 import { radius, space, useTheme } from '../../components/theme';
@@ -14,6 +15,8 @@ import { buildInsights, byCategory, forecast, type Forecast, mostExpensive, paym
 import { annualEquivalent, monthlyEquivalent } from '../../lib/billing';
 import { addMonths, endOfMonth, formatDate, startOfMonth } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
+import { useReporting } from '../../fx/FxProvider';
+import type { Reported } from '../../lib/fx';
 import { useFeatureAccess } from '../../pro/ProProvider';
 import { useStore } from '../../state/store';
 
@@ -25,20 +28,22 @@ export default function Insights() {
   const canUse = useFeatureAccess();
   const [period, setPeriod] = useState<Period>('monthly');
   const currency = preferences.currency;
-  const { primary, others } = primaryTotals(subscriptions, currency);
-  const cats = byCategory(subscriptions, currency);
-  const top = mostExpensive(subscriptions, currency, 5);
-  const allInsights = buildInsights(subscriptions, currency, today);
+  // Everything below is computed on amounts converted into the reporting currency where a rate is known.
+  const { subs: reported, converted, rates } = useReporting();
+  const { primary, others } = primaryTotals(reported, currency);
+  const cats = byCategory(reported, currency);
+  const top = mostExpensive(reported, currency, 5);
+  const allInsights = buildInsights(reported, currency, today);
   // Price changes are Pro (price monitoring); the other suggestions stay free.
   const insights = canUse('price_monitoring') ? allInsights : allInsights.filter((i) => i.kind !== 'price');
   const hiddenPriceChanges = allInsights.length - insights.length;
-  const ahead = [3, 6, 12].map((n) => forecast(subscriptions, currency, today, n));
+  const ahead = [3, 6, 12].map((n) => forecast(reported, currency, today, n));
   const scale = period === 'monthly' ? 1 : 12;
 
   // Six-month projection of what will actually be charged in each calendar month.
   const months = Array.from({ length: 6 }, (_, i) => {
     const m = addMonths(startOfMonth(today), i);
-    const total = paymentsInRange(subscriptions, i === 0 ? today : m, endOfMonth(m))
+    const total = paymentsInRange(reported, i === 0 ? today : m, endOfMonth(m))
       .filter((p) => p.sub.currency === currency)
       .reduce((s, p) => s + p.amountMinor, 0);
     return { month: m, total };
@@ -87,9 +92,10 @@ export default function Insights() {
         </Text>
         {others.map((o) => (
           <Text key={o.currency} variant="footnote" muted>
-            + {formatMoney(period === 'monthly' ? o.monthly : o.annual, o.currency)} in {o.currency} ({o.count})
+            + {formatMoney(period === 'monthly' ? o.monthly : o.annual, o.currency)} in {o.currency} ({o.count}), no exchange rate yet
           </Text>
         ))}
+        <ConversionNote converted={converted} currency={currency} rates={rates} />
       </Card>
 
       <SectionHeader title="AI features" />
@@ -140,7 +146,7 @@ export default function Insights() {
               Scheduled renewals in {currency}; this month counts from today.
             </Text>
           </Card>
-          <ForecastByCategory subscriptions={subscriptions} currency={currency} today={today} />
+          <ForecastByCategory subscriptions={reported} currency={currency} today={today} />
         </>
       ) : (
         <ProTeaser
@@ -195,6 +201,7 @@ export default function Insights() {
                     title={sub.name}
                     right={
                       <Text variant="amount">
+                        {(sub as Reported).originalCurrency ? '≈ ' : ''}
                         {formatMoney(period === 'monthly' ? monthlyEquivalent(sub.amountMinor, sub.cycle) : annualEquivalent(sub.amountMinor, sub.cycle), sub.currency)}
                       </Text>
                     }
@@ -218,7 +225,7 @@ export default function Insights() {
       )}
 
       <SectionHeader title="What-if simulator" />
-      <WhatIfSimulator subscriptions={subscriptions} currency={currency} />
+      <WhatIfSimulator subscriptions={reported} currency={currency} />
 
       <SectionHeader title="Suggestions" />
       {insights.length ? (

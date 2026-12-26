@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { HighestInsight } from '../../components/ai/HighestInsight';
 import { QuickActions } from '../../components/ai/QuickActions';
+import { ConversionNote } from '../../components/ConversionNote';
 import { SubscriptionRow } from '../../components/SubscriptionRow';
 import { space, useTheme } from '../../components/theme';
 import { Button, Card, Divider, EmptyState, IconButton, LargeTitle, Screen, SectionHeader, Text } from '../../components/ui';
@@ -12,17 +13,22 @@ import { buildInsights, primaryTotals, upcomingPayments } from '../../lib/analyt
 import { addDays, daysBetween, formatDate } from '../../lib/dates';
 import { openAddSubscription } from '../../lib/nav';
 import { formatMoney } from '../../lib/money';
+import { useReporting } from '../../fx/FxProvider';
 import { useStore } from '../../state/store';
 
 export default function Home() {
   const { c } = useTheme();
   const { subscriptions, preferences, today, canAddMore } = useStore();
-  const { primary, others } = primaryTotals(subscriptions, preferences.currency);
+  // Totals use amounts converted into the reporting currency; lists show each subscription's own price.
+  const { subs: reported, converted, rates } = useReporting();
+  const { primary, others } = primaryTotals(reported, preferences.currency);
   const upcoming = upcomingPayments(subscriptions, today, 30);
   const next7 = upcoming.filter((u) => u.date <= addDays(today, 7));
   const trials = subscriptions.filter((s) => s.status === 'active' && s.isTrial);
-  const insight = buildInsights(subscriptions, preferences.currency, today)[0];
-  const due30 = upcoming.filter((u) => u.sub.currency === preferences.currency).reduce((s, u) => s + u.amountMinor, 0);
+  const insight = buildInsights(reported, preferences.currency, today)[0];
+  const due30 = upcomingPayments(reported, today, 30)
+    .filter((u) => u.sub.currency === preferences.currency)
+    .reduce((s, u) => s + u.amountMinor, 0);
 
   const greeting = preferences.name ? `Hi, ${preferences.name}` : formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -48,13 +54,14 @@ export default function Home() {
         </View>
         {others.length ? (
           <Text variant="footnote" muted>
-            Plus {others.map((o) => `${formatMoney(o.monthly, o.currency)}/mo`).join(', ')} in other currencies (not converted).
+            Plus {others.map((o) => `${formatMoney(o.monthly, o.currency)}/mo`).join(', ')} with no exchange rate yet (not converted).
           </Text>
         ) : null}
+        <ConversionNote converted={converted} currency={preferences.currency} rates={rates} />
       </Card>
 
       <QuickActions />
-      <HighestInsight subscriptions={subscriptions} currency={preferences.currency} />
+      <HighestInsight subscriptions={reported} currency={preferences.currency} />
 
       {subscriptions.length === 0 ? (
         <EmptyState

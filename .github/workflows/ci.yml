@@ -39,6 +39,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Edge Functions
-        run: deno check revenuecat-webhook/index.ts refresh-entitlement/index.ts apple-revoke/index.ts ai-advisor/index.ts scan-receipt/index.ts
+        run: deno check revenuecat-webhook/index.ts refresh-entitlement/index.ts apple-revoke/index.ts ai-advisor/index.ts scan-receipt/index.ts refresh-rates/index.ts
       - name: Test Edge Functions
         run: deno test _shared/

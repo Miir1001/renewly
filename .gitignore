@@ -42,3 +42,4 @@ yarn-error.*
 
 # Supabase credentials for local runs
 .env
+legal-site/

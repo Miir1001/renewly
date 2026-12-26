@@ -5,12 +5,12 @@ import { View } from 'react-native';
 
 import { mostExpensive } from '../../lib/analytics';
 import { formatMoney } from '../../lib/money';
-import type { Subscription } from '../../lib/types';
+import type { Reported } from '../../lib/fx';
 import { space, useTheme } from '../theme';
 import { Card, Text } from '../ui';
 
 /** "Highest: ChatGPT Plus $20.00/mo": the most expensive active plan, as a monthly equivalent. */
-export function HighestInsight({ subscriptions, currency }: { subscriptions: Subscription[]; currency: string }) {
+export function HighestInsight({ subscriptions, currency }: { subscriptions: Reported[]; currency: string }) {
   const { c } = useTheme();
   const [top] = mostExpensive(subscriptions, currency, 1);
   if (!top) return null;
@@ -26,7 +26,8 @@ export function HighestInsight({ subscriptions, currency }: { subscriptions: Sub
           SMART INSIGHT
         </Text>
         <Text variant="subhead">
-          Highest: {top.sub.name} {formatMoney(top.monthly, currency)}/mo
+          Highest: {top.sub.name} {(top.sub as Reported).originalCurrency ? '≈ ' : ''}
+          {formatMoney(top.monthly, currency)}/mo
           {top.sub.cycle.unit === 'month' && top.sub.cycle.count === 1 ? '' : ' (monthly equivalent)'}
         </Text>
       </View>
