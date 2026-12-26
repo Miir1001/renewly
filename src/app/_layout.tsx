@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../components/theme';
 import { WebDialogHost } from '../components/WebDialog';
 import { useT } from '../i18n';
+import { FxProvider } from '../fx/FxProvider';
 import { ProProvider } from '../pro/ProProvider';
 import { StoreProvider, useStore } from '../state/store';
 
@@ -45,10 +46,13 @@ function RootStack() {
           <Stack.Screen name="subscription/[id]" options={{ title: '', headerBackTitle: 'Back' }} />
           <Stack.Screen name="pro" options={{ presentation: 'modal', title: 'Renewly Pro' }} />
           <Stack.Screen name="account" options={{ presentation: 'modal', title: 'Account' }} />
+          <Stack.Screen name="advisor" options={{ title: 'AI Advisor', headerBackTitle: 'Back' }} />
+          <Stack.Screen name="scan" options={{ presentation: 'modal', title: 'Scan receipt' }} />
           {SETTINGS_SCREENS.map((name) => (
             <Stack.Screen key={name} name={`settings/${name}`} options={{ title: '', headerBackTitle: t('settings.title') }} />
           ))}
         </Stack.Protected>
+        <Stack.Screen name="legal/[doc]" options={{ title: '', headerBackTitle: 'Back' }} />
         <Stack.Protected guard={!preferences.onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         </Stack.Protected>
@@ -63,7 +67,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StoreProvider>
         <ProProvider>
-          <RootStack />
+          <FxProvider>
+            <RootStack />
+          </FxProvider>
         </ProProvider>
       </StoreProvider>
     </SafeAreaProvider>

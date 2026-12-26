@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true,
+      "environment": "production"
+    },
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://myxtwslvxxjtpecozpxg.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im15eHR3c2x2eHhqdHBlY296cHhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MTQ4NzEsImV4cCI6MjExMzM5MDg3MX0.H2lXKQhn1K68e-F0VW32dCCLZ3BDsWOFoaBrZ7wcRko"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

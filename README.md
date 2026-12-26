@@ -4,6 +4,12 @@
 
 This is the Generation 1 app ("Renewly Tracker"): an Expo / React Native app for iOS, Android and web. It works fully offline on the device. Signing in with an email code turns on cloud sync through Supabase (optional).
 
+## Releasing to the App Store
+
+[`docs/app-store.md`](docs/app-store.md) has the whole checklist: the Apple account steps, build and upload commands, the listing text, App Privacy answers, review notes and screenshots. The Supabase project URL and public key for builds are in `eas.json`; secrets never are.
+
+The Privacy Policy and Terms of Use are built into the app (Settings and the paywall link to them) and published as web pages with `SUPPORT_EMAIL=you@example.com node scripts/build-legal.mjs`, from the same text in `src/legal/content.json`. Set `EXPO_PUBLIC_PRIVACY_URL` and `EXPO_PUBLIC_TERMS_URL` to the hosted pages to open those instead.
+
 ## Run it
 
 ```bash
@@ -20,6 +26,35 @@ npm run test:db    # migrations, Row Level Security and free-plan-limit tests on
 npm run typecheck
 npm run lint
 ```
+
+## Run it on your iPhone (with real purchases)
+
+Expo Go can't make purchases or use Google sign-in, so build a **development build** in Expo's cloud with [EAS](https://docs.expo.dev/develop/development-builds/introduction/). No Xcode needed. You need an Apple Developer account and the App Store / RevenueCat setup in "Pro subscriptions" below.
+
+1. Install the CLI and sign in to (or create) a free Expo account:
+   ```bash
+   npm install -g eas-cli
+   eas login
+   eas init            # links the project, writes its id into app.json
+   ```
+2. If `app.renewly` isn't your bundle id, pick one you registered in Apple Developer (e.g. `com.yourname.renewly`) and set it for every build:
+   ```bash
+   eas env:set --name RENEWLY_APP_ID --value com.yourname.renewly --environment development --environment preview --environment production --visibility plaintext
+   ```
+   Use the same id everywhere this README says `app.renewly` (Sign in with Apple, Google client ids, App Store Connect, RevenueCat).
+3. `.env` isn't uploaded to EAS (it's in `.gitignore`), so copy its values there:
+   ```bash
+   eas env:push --environment development --path .env
+   ```
+4. Register your iPhone and build:
+   ```bash
+   eas device:create          # open the link on your iPhone to add it
+   npm run build:ios:dev      # EAS asks for your Apple account and makes the certificates
+   ```
+   Install the build from the link EAS prints, turn on **Developer Mode** on the iPhone (Settings → Privacy & Security), then run `npx expo start` and open the project from the Renewly dev app.
+5. Buy Pro with a **Sandbox** tester (App Store Connect → Users and Access → Sandbox → Testers; on the iPhone: Settings → Developer → Sandbox Apple Account). Nothing is charged, and a monthly plan renews every few minutes, so you can watch renewals, cancellation and expiry.
+
+For the App Store: `npm run build:ios`, then `npm run submit:ios`. The production environment on EAS needs the same variables (`eas env:push --environment production --path .env`).
 
 ## What's in this build
 
@@ -42,11 +77,16 @@ npm run lint
 | Sign in with Apple (iOS), Google (iOS and Android) or an email code (everywhere); cloud sync across devices, sign out, delete account | ✅ (needs a Supabase project, and provider setup for Apple and Google: see below) |
 | Light and dark mode, dynamic type limits, screen-reader labels | ✅ |
 | Liquid Glass look: floating blurred tab bar with an add button, glass and dark theme tokens, rows tinted with each service's colour | ✅ (the blur needs a development build; Expo Go and web show the translucent fill) |
+| Home quick actions (Scan receipt, AI Advisor, Calendar) and a "Highest: …/mo" smart insight | ✅ |
+| AI Advisor (Pro): ask about your subscriptions, answered by Claude from your own list | ✅ (needs Supabase, the `ai-advisor` function and an Anthropic API key: see below) |
+| Receipt scanning (Pro): photo or screenshot → a pre-filled subscription you check before saving | ✅ (same setup, `scan-receipt` function; the camera needs a phone) |
+| Insights: AI quota cards, 12-month forecast by category, what-if simulator | ✅ |
+| Currency conversion: totals, forecasts, calendar sums, insights and the PDF report convert every subscription into your main currency at daily rates (each subscription still shows its own price) | ✅ (works without setup; with Supabase, schedule `refresh-rates`: see below) |
 
 ### Not built yet
 
 - **Server-side reminders** (Supabase scheduled jobs + push). Reminders are local notifications only.
-- **Receipt/OCR import, AI insights, family sharing, currency conversion.** Totals in other currencies are listed separately, never converted with made-up rates.
+- **Family sharing.** Totals in other currencies are listed separately, never converted with made-up rates.
 
 ## Cloud sync (Supabase)
 
@@ -75,7 +115,12 @@ Row Level Security is on for every table: users can only read and write their ow
 
 ## Sign in with Apple and Google
 
-The sign-in screen offers **Sign in with Apple** on iOS and **Continue with Google** on iOS and Android, above the email code. Both use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. A button only shows when the build supports it: web keeps the email code, Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+The sign-in screen offers **Continue with Apple** and **Continue with Google** above the email code. There is no separate sign-up: the first sign-in with Apple, Google or an email code creates the account, and later ones sign in to it. On the welcome screen, "I already have an account" opens the same screen.
+
+- **iPhone and Android** use the system's own sign-in sheet and hand the provider's ID token to Supabase (`signInWithIdToken`), so there are no browser redirects. Android has no Apple button, and Google needs a development or store build (it isn't in Expo Go).
+- **Web** sends the browser to Google or Apple through Supabase and back to the page the user started on, where the app finishes signing in (PKCE). If the user cancels or the provider refuses, the sign-in screen says so.
+
+A button only shows once its setup below is done; until then the email code is offered alone. Google and Apple share the user's name, which fills in their profile name if it's empty.
 
 Supabase links sign-ins with the same verified email to one account. Someone who chooses Apple's "Hide My Email" gets a relay address, so that's a separate account from their email sign-in.
 
@@ -102,6 +147,12 @@ Supabase links sign-ins with the same verified email to one account. Someone who
 3. Build the app with the variables set (`npx expo run:ios`, `npx expo run:android` or `eas build`). Expo Go hides the Google button.
 
 Signing out also signs out of Google on the device, so the next sign-in shows the account picker.
+
+**Web** (Google and Apple):
+
+1. Supabase → Authentication → URL Configuration: set **Site URL** to where the web app is hosted and add it to **Redirect URLs** (for example `https://renewly.example/**`, plus `http://localhost:8081/**` for `npx expo start --web`). Supabase only sends users back to these.
+2. **Google:** in Google Cloud Console, open the **Web application** client from step 1 above and add `https://<project-ref>.supabase.co/auth/v1/callback` under **Authorized redirect URIs**. Nothing else changes: the web button shows whenever `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set.
+3. **Apple:** Apple Developer → Identifiers → **+** → **Services IDs**, for example `app.renewly.web`. Turn on **Sign in with Apple**, choose the `app.renewly` App ID, add the domain `<project-ref>.supabase.co` and the return URL `https://<project-ref>.supabase.co/auth/v1/callback`. Then in Supabase → Sign In / Providers → **Apple**, add the Services ID to **Client IDs** (after `app.renewly`) and fill in **Secret Key (for OAuth)** with the secret Supabase's Apple page generates from your Sign in with Apple key (`.p8`). Apple makes these secrets expire after at most six months, so renew it before then. Finally set `EXPO_PUBLIC_APPLE_SERVICES_ID=app.renewly.web` to show the button.
 
 ## Pro subscriptions (RevenueCat)
 
@@ -175,6 +226,56 @@ Expensive Pro features are metered by the database, not the app, so a modified a
   from paywall_events group by trigger order by views desc;
   ```
 - Trial starts and conversions come from `purchase_events` (`INITIAL_PURCHASE` with `period_type = 'trial'`, then `RENEWAL`).
+
+### AI Advisor and receipt scanning
+
+Both run in Supabase Edge Functions (`ai-advisor`, `scan-receipt`) that call Claude with your Anthropic API key. The key is a Supabase secret and never reaches the app.
+
+1. Create an API key in the Claude Console (console.anthropic.com → API keys).
+2. Set it and deploy:
+   ```sh
+   supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+   supabase functions deploy ai-advisor
+   supabase functions deploy scan-receipt
+   supabase db push   # adds refund_feature
+   ```
+
+How a request goes:
+
+- The app sends the user's session. The function counts one use with `consume_feature` **as that user**, so Pro and the monthly allowance above are checked in the database; a free user gets `402`, a used-up allowance `429`.
+- Then it calls Claude (`claude-opus-5-5`). If the call fails or Claude declines, the use is given back (`refund_feature`, service role only) and the app says nothing was counted.
+- Server-side fallback is on: if the model declines a request for policy reasons, the API retries it on its default fallback model before giving up.
+- The advisor gets only names, categories, prices, cycles, dates and status, never notes, payment methods or links. Receipt images are sent to Claude and not stored by Renewly; the scan screen asks users to cover card numbers.
+- Receipts come back as structured JSON (`is_subscription`, `service_name`, `amount`, `currency`, `billing_cycle`, dates, `is_trial`). Fields the receipt doesn't show stay empty and the review form marks them; nothing is saved until the user taps Add subscription.
+
+## Currency conversion
+
+Each subscription keeps the price and currency you entered. Only sums and comparisons are converted into your main currency (Settings → Currency), at daily rates from [Exchange Rate API](https://www.exchangerate-api.com)'s free open endpoint (`open.er-api.com`). Converted totals carry "≈" and a note with the currencies and the rates' date.
+
+- The app reads the rates from the `exchange_rates` table when Supabase is set up, and straight from the rates service otherwise, or when the table is over 3 days old. The last good rates are kept on the device, so totals still convert offline; rates older than 3 days are still used, with a note saying so.
+- A currency the rates don't cover is never guessed: it stays on its own line ("no exchange rate yet").
+- The AI Advisor still gets each price in its own currency and lists other currencies separately.
+
+To fill the table once a day:
+
+```sh
+supabase db push                                   # adds exchange_rates
+supabase secrets set CRON_SECRET=$(openssl rand -hex 32)
+supabase functions deploy refresh-rates --no-verify-jwt
+```
+
+Then in the SQL editor (enable the `pg_cron` and `pg_net` extensions first), with your project ref and the same secret:
+
+```sql
+select vault.create_secret('<CRON_SECRET>', 'refresh_rates_secret');
+select cron.schedule('refresh-rates', '17 3 * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/refresh-rates',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets where name = 'refresh_rates_secret'))
+  );
+$$);
+```
 
 ## How the money and dates work
 

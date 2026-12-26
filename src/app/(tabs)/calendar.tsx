@@ -5,8 +5,10 @@ import { MonthGrid } from '../../components/MonthGrid';
 import { serviceColor, SubscriptionRow } from '../../components/SubscriptionRow';
 import { space, useTheme } from '../../components/theme';
 import { Button, Card, Divider, LargeTitle, Screen, Segmented, SectionHeader, Text } from '../../components/ui';
+import { useRates } from '../../fx/FxProvider';
 import { paymentsInRange, upcomingPayments } from '../../lib/analytics';
 import { addDays, daysBetween, endOfMonth, formatDate, startOfMonth } from '../../lib/dates';
+import { toReportingAmounts } from '../../lib/fx';
 import { buildICS } from '../../lib/ics';
 import { formatMoney, sumByCurrency } from '../../lib/money';
 import { useStore } from '../../state/store';
@@ -32,7 +34,13 @@ export default function CalendarScreen() {
   }, [monthPayments, c.warning]);
 
   const dayPayments = monthPayments.filter((p) => p.date === selected);
-  const monthTotals = [...sumByCurrency(monthPayments.map((p) => ({ amountMinor: p.amountMinor, currency: p.sub.currency })))];
+  const { rates } = useRates();
+  const monthSum = toReportingAmounts(
+    monthPayments.map((p) => ({ amountMinor: p.amountMinor, currency: p.sub.currency })),
+    preferences.currency,
+    rates,
+  );
+  const monthTotals = [...sumByCurrency(monthSum.items)];
 
   const exportCalendar = async () => {
     const ics = buildICS(subscriptions);
@@ -69,6 +77,7 @@ export default function CalendarScreen() {
               {formatDate(month, { month: 'long' })} total
             </Text>
             <Text variant="amount">
+              {monthSum.approx ? '≈ ' : ''}
               {monthTotals.length
                 ? monthTotals.map(([cur, v]) => formatMoney(v, cur)).join(' + ')
                 : formatMoney(0, preferences.currency)}
@@ -102,7 +111,8 @@ export default function CalendarScreen() {
 }
 
 function WeekList() {
-  const { subscriptions, today } = useStore();
+  const { subscriptions, today, preferences } = useStore();
+  const { rates } = useRates();
   const items = upcomingPayments(subscriptions, today, 56);
   const weeks = new Map<number, typeof items>();
   for (const it of items) {
@@ -121,7 +131,12 @@ function WeekList() {
   return (
     <>
       {[...weeks.entries()].map(([w, list]) => {
-        const totals = [...sumByCurrency(list.map((l) => ({ amountMinor: l.amountMinor, currency: l.sub.currency })))];
+        const sum = toReportingAmounts(
+          list.map((l) => ({ amountMinor: l.amountMinor, currency: l.sub.currency })),
+          preferences.currency,
+          rates,
+        );
+        const totals = [...sumByCurrency(sum.items)];
         return (
           <View key={w} style={{ gap: space.sm }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -129,6 +144,7 @@ function WeekList() {
                 {w === 0 ? 'This week' : w === 1 ? 'Next week' : `Week of ${formatDate(addDays(today, w * 7))}`}
               </Text>
               <Text variant="subhead" muted>
+                {sum.approx ? '≈ ' : ''}
                 {totals.map(([cur, v]) => formatMoney(v, cur)).join(' + ')}
               </Text>
             </View>
