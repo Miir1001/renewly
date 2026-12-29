@@ -18,6 +18,8 @@ Without the paid Apple Developer Program, a Mac can install Renewly on your own 
    Pick your iPhone when asked. If Xcode says signing needs a team, open `ios/Renewly.xcworkspace`, select the Renewly target → Signing & Capabilities → Team → your name (Personal Team), and run the command again.
 4. On the iPhone, open Settings → General → VPN & Device Management → your Apple ID → **Trust**, then open Renewly.
 
+`react-native-purchases` is pinned to 11.1.1: newer releases need a `PurchasesHybridCommon` pod that was never published to CocoaPods (its index stops at 20.16.0), so `pod install` fails with them.
+
 `npm run ios:free` sets `RENEWLY_FREE_SIGNING=1`, which leaves out what a free Apple ID can't sign: Sign in with Apple (the button is hidden; email sign-in still works) and push notifications (reminders still work: they're local). It's a Release build, so it runs without the Mac. Apple's limits for free signing: the app stops opening after **7 days** (run the command again to renew it), and up to 3 such apps per device. In-app purchases can't be tested this way.
 
 ## Releasing to the App Store
